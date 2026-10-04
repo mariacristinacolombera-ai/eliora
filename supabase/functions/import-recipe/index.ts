@@ -1,3 +1,5 @@
+import { findMicrodataRecipe } from "./microdata.ts";
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -106,7 +108,7 @@ function isPrivateIpv4(host: string): boolean {
 }
 
    let currentUrl = url;
-let response: Response;
+let response!: Response;
 
 for (let redirectCount = 0; redirectCount <= 3; redirectCount++) {
   const validatedCurrentUrl = validateImportUrl(currentUrl);
@@ -347,7 +349,7 @@ function findRecipeNode(value: unknown): unknown | undefined {
 
 const recipeNode = jsonLdDocuments
   .map((document) => findRecipeNode(document))
-  .find((node) => node !== undefined);
+  .find((node) => node !== undefined) ?? findMicrodataRecipe(html, currentUrl);
 
 
 
