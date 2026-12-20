@@ -14,6 +14,25 @@ originalCaption?: string;
   procedureHeadingIndex?: number;
 };
 
+function normalizeHeading(line: string): string {
+  return line.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+}
+
+function stripListMarker(line: string): string {
+  return line.replace(/^(?:[-*•▪◦‣●–—]\s*)+/, "").trim();
+}
+
+function isEndOfProcedure(line: string): boolean {
+  const normalized = normalizeHeading(line);
+
+  return (
+    /^#/.test(line) ||
+    /^(?:note|consigli|seguimi|valori nutrizionali|informazioni nutrizionali|consigli nutrizionali)\b/i.test(normalized) ||
+    /^\d+\s+consigli\b/i.test(normalized) ||
+    /^come\s+(?:comporre|completare|bilanciare)\s+(?:un|il)\s+pasto\b/i.test(normalized)
+  );
+}
+
 function findIngredientBlock(lines: string[]): {
   start: number;
   end: number;
@@ -101,11 +120,11 @@ export function parseInstagramRecipe(
     const servings = extractServings(lines);
 
   const ingredientHeadingIndex = lines.findIndex((line) =>
-  /^(?:📌\s*)?ingredienti(?:\b|(?=x\s*\d))/i.test(line)
+  /^ingredienti(?:\b|(?=x\s*\d))/i.test(normalizeHeading(line))
 );
 
 const procedureHeadingIndex = lines.findIndex((line) =>
-  /^(?:📌\s*)?(?:procedimento|preparazione)\b/i.test(line)
+  /^(?:procedimento|preparazione)\b/i.test(normalizeHeading(line))
 );
 
 
@@ -121,7 +140,7 @@ const ingredientLines =
 
 const ingredients = ingredientLines
   .flatMap((line) => line.split(/\s*\u00B7\s*/))
-  .map((ingredient) => ingredient.trim())
+  .map((ingredient) => stripListMarker(ingredient))
   .filter(
     (ingredient) =>
       ingredient.length > 0 &&
@@ -156,12 +175,9 @@ if (ingredientBlock && procedureHeadingIndex < 0) {
 if (safeProcedureStart >= 0) {
   for (const line of lines.slice(safeProcedureStart)) {
     
-    if (
-      /^(?:(?:NOTE|CONSIGLI|SEGUIMI)\b|#)/i.test(line) ||
-      /^\d+\s+consigli\b/i.test(line)
-    ) {
-      break;
-    }
+    if (isEndOfProcedure(line)) {
+  break;
+}
 
     steps.push(line);
   }
@@ -173,10 +189,7 @@ const warnings: string[] = [];
 if (ingredientBlock && procedureHeadingIndex < 0) {
   const remainingLines = lines.slice(ingredientBlock.end);
 
-const notesStart = remainingLines.findIndex((line) =>
-  /^(?:(?:NOTE|CONSIGLI|SEGUIMI)\b|#)/i.test(line) ||
-  /^\d+\s+consigli\b/i.test(line)
-);
+const notesStart = remainingLines.findIndex(isEndOfProcedure);
 
 const linesToCheck =
   notesStart >= 0

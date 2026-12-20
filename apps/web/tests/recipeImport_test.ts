@@ -33,6 +33,13 @@ const cases = [
   ["1 ½ cucchiaini di sale", "", "", "1 ½ cucchiaini di sale"],
   ["Olio extravergine di oliva", "", "", "Olio extravergine di oliva"],
   ["100% cacao", "", "", "100% cacao"],
+  ["1 cucchiaio di olio", "1", "cucchiaio", "olio"],
+["2 cucchiai di olio", "2", "cucchiai", "olio"],
+["2 cucchiaini di sale", "2", "cucchiaini", "sale"],
+["1 cucchiaio e mezzo di farina", "", "", "1 cucchiaio e mezzo di farina"],
+["200–250 ml di acqua", "", "", "200–250 ml di acqua"],
+["20 g di farina + 30 g di acqua", "", "", "20 g di farina + 30 g di acqua"],
+["1 cucchiaio e mezzo di farina di ceci + 3 cucchiai di acqua", "", "", "1 cucchiaio e mezzo di farina di ceci + 3 cucchiai di acqua"],
 ];
 
 for (const [original, quantity, unit, name] of cases) {

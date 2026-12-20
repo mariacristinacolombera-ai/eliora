@@ -322,3 +322,67 @@ for (const [heading, expected] of servingsCases) {
     equal(result?.servings, expected);
   });
 }
+
+Deno.test("Instagram recognizes emoji headings and bulleted ingredients", () => {
+  const caption = [
+    "🌱 Polpette vegetali di soia al cocco e curry!",
+    "",
+    "Con questa ricetta prepariamo una bella scorpacciata di polpette.",
+    "",
+    "🥣 Ingredienti:",
+    "",
+    "* 120 g di granulare di soia secco",
+    "* 200–250 ml di acqua per reidratarlo",
+    "* 60 g di mollica di pane",
+    "* 40 g di formaggio vegetale",
+    "* 1 cucchiaio e mezzo di farina di ceci + 3 cucchiai di acqua",
+    "* 1 cucchiaio di lievito alimentare",
+    "* Paprika e aglio in polvere",
+    "* 2 cucchiai di olio extravergine d’oliva",
+    "* Crema di cocco, curry e un pizzico di zafferano per il condimento",
+    "",
+    "👩🏻‍🍳 Procedimento",
+    "",
+    "Reidratate il granulare di soia con l’acqua e strizzatelo molto bene.",
+    "",
+    "Aggiungete la mollica, il formaggio vegetale, la farina di ceci mescolata con l’acqua, il lievito alimentare e le spezie.",
+    "",
+    "Amalgamate e compattate bene con le mani, formando delle polpette.",
+    "",
+    "Cuocetele in padella con l’olio fino a doratura.",
+    "",
+    "🍚 Come comporre un pasto completo?",
+    "",
+    "Queste polpette rappresentano un’ottima fonte di proteine vegetali.",
+    "",
+    "#polpette #vegan #plantbased #vegano",
+  ].join("\n");
+
+  const result = parseInstagramRecipe(caption);
+
+  equal(result?.title, "🌱 Polpette vegetali di soia al cocco e curry!");
+
+  equal(result?.ingredients, [
+    "120 g di granulare di soia secco",
+    "200–250 ml di acqua per reidratarlo",
+    "60 g di mollica di pane",
+    "40 g di formaggio vegetale",
+    "1 cucchiaio e mezzo di farina di ceci + 3 cucchiai di acqua",
+    "1 cucchiaio di lievito alimentare",
+    "Paprika e aglio in polvere",
+    "2 cucchiai di olio extravergine d’oliva",
+    "Crema di cocco, curry e un pizzico di zafferano per il condimento",
+  ]);
+
+  equal(result?.steps, [
+    "Reidratate il granulare di soia con l’acqua e strizzatelo molto bene.",
+    "Aggiungete la mollica, il formaggio vegetale, la farina di ceci mescolata con l’acqua, il lievito alimentare e le spezie.",
+    "Amalgamate e compattate bene con le mani, formando delle polpette.",
+    "Cuocetele in padella con l’olio fino a doratura.",
+  ]);
+
+  equal(result?.servings, undefined);
+  equal(result?.confidence, "partial");
+  equal(result?.warnings, []);
+  equal(result?.originalCaption, caption);
+});

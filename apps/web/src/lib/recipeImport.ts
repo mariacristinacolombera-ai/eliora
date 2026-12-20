@@ -46,33 +46,40 @@ function parseImportedIngredient(
   };
 
   const normalized = original
-  .replace(/^(?:1\/2|½)(?=\s|[a-z])/i, "0.5")
-  .replace(/^(?:1\/4|¼)(?=\s|[a-z])/i, "0.25")
-  .replace(/^(?:3\/4|¾)(?=\s|[a-z])/i, "0.75")
-  .replace(/^(?:1\/8|⅛)(?=\s|[a-z])/i, "0.125");
+    .replace(/^(?:1\/2|½)(?=\s|[a-z])/i, "0.5")
+    .replace(/^(?:1\/4|¼)(?=\s|[a-z])/i, "0.25")
+    .replace(/^(?:3\/4|¾)(?=\s|[a-z])/i, "0.75")
+    .replace(/^(?:1\/8|⅛)(?=\s|[a-z])/i, "0.125");
 
   const match = normalized.match(
-  /^(\d+(?:[.,]\d+)?)\s*(kg|mg|g|ml|cl|dl|l|cucchiai[oi]|cucchiain[oi]|pizzico|pizzichi|fili|filo|spicchio|spicchi|bicchier[ei]|tazz[ae]|bustin[ae]|vasett[oi]|fett[ae]|pezz[oi]|ramett[oi]|foglie|foglia)\s+(.+)$/i,
-);
-
- if (!match) {
-  const countMatch = original.match(
-    /^(\d+)\s+((?:uovo|uova|tuorlo|tuorli|albume|albumi|banana|banane|mela|mele|pera|pere|limone|limoni|arancia|arance|avocado|carota|carote|zucchina|zucchine|patata|patate|cipolla|cipolle|pomodoro|pomodori|peperone|peperoni)\b.*)$/i,
+    /^(\d+(?:[.,]\d+)?)\s*(kg|mg|g|ml|cl|dl|l|cucchiaio?|cucchiain[oi]|pizzico|pizzichi|fili|filo|spicchio|spicchi|bicchier[ei]|tazz[ae]|bustin[ae]|vasett[oi]|fett[ae]|pezz[oi]|ramett[oi]|foglie|foglia)\s+(.+)$/i,
   );
 
-  if (countMatch) {
-    return {
-      id,
-      quantity: countMatch[1],
-      unit: "",
-      name: countMatch[2].trim(),
-    };
+  if (!match) {
+    const countMatch = original.match(
+      /^(\d+)\s+((?:uovo|uova|tuorlo|tuorli|albume|albumi|banana|banane|mela|mele|pera|pere|limone|limoni|arancia|arance|avocado|carota|carote|zucchina|zucchine|patata|patate|cipolla|cipolle|pomodoro|pomodori|peperone|peperoni)\b.*)$/i,
+    );
+
+    if (countMatch) {
+      return {
+        id,
+        quantity: countMatch[1],
+        unit: "",
+        name: countMatch[2].trim(),
+      };
+    }
+
+    return fallback;
   }
 
-  return fallback;
-}
-
   const [, quantity, unit, rawName] = match;
+
+  if (
+    /^e\s+(?:mezzo|mezza|un\s+quarto|tre\s+quarti)\b/i.test(rawName) ||
+    /\+\s*\d/.test(rawName)
+  ) {
+    return fallback;
+  }
 
   const name = rawName
     .replace(/^(?:di\s+|d['’])/i, "")
