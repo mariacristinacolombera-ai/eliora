@@ -1,4 +1,47 @@
 import { findMicrodataRecipe } from "./microdata.ts";
+import { parseInstagramRecipe } from "./instagram.ts";
+
+function extractInstagramCaption(html: string): string | undefined {
+  const match = html.match(
+    /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']/i,
+  );
+
+  if (!match?.[1]) return undefined;
+
+  return match[1]
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) =>
+      String.fromCodePoint(Number.parseInt(hex, 16))
+    )
+    .replace(/&#(\d+);/g, (_, decimal) =>
+      String.fromCodePoint(Number.parseInt(decimal, 10))
+    )
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+function cleanInstagramCaption(caption: string): string {
+  return caption
+    .replace(
+      /^[\d,.KM]+ likes?, [\d,.KM]+ comments? - .*? on .*?:\s*"/i,
+      "",
+    )
+    .replace(/"\s*\.?\s*$/, "")
+    .trim();
+}
+
+function isInstagramUrl(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+
+    return hostname === "instagram.com" ||
+      hostname === "www.instagram.com";
+  } catch {
+    return false;
+  }
+}
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -29,7 +72,7 @@ Deno.serve(async (req) => {
       {
         status: 405,
         headers: {
-          "Content-Type": "application/json",
+          "Content-Type": "application/json; charset=utf-8",
           "Access-Control-Allow-Origin": "*",
         },
       },
@@ -62,7 +105,7 @@ if (!url) {
     {
       status: 400,
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": "application/json; charset=utf-8",
         "Access-Control-Allow-Origin": "*",
       },
     },
@@ -352,6 +395,17 @@ const recipeNode = jsonLdDocuments
   .find((node) => node !== undefined) ?? findMicrodataRecipe(html, currentUrl);
 
 
+  const instagramCaption = !recipeNode && isInstagramUrl(currentUrl)
+  ? extractInstagramCaption(html)
+  : undefined;
+
+const cleanedInstagramCaption = instagramCaption
+  ? cleanInstagramCaption(instagramCaption)
+  : undefined;
+
+  const instagramRecipe = cleanedInstagramCaption
+  ? parseInstagramRecipe(cleanedInstagramCaption)
+  : undefined;
 
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -491,10 +545,24 @@ const draft = recipe
 
       sourceUrl: url,
 
-      imageUrl: extractImageUrl(recipe.image),
-
+            imageUrl: extractImageUrl(recipe.image),
     }
-  : undefined;
+  : instagramRecipe
+    ? {
+        title: instagramRecipe.title,
+        servings: instagramRecipe.servings,
+        yield: instagramRecipe.yield,
+
+        ingredients: instagramRecipe.ingredients,
+        steps: instagramRecipe.steps,
+
+        sourceUrl: url,
+
+        confidence: instagramRecipe.confidence,
+        warnings: instagramRecipe.warnings,
+        originalCaption: instagramRecipe.originalCaption,
+      }
+    : undefined;
 
 return new Response(
   JSON.stringify({
@@ -509,7 +577,7 @@ return new Response(
   {
     status: 200,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "application/json; charset=utf-8",
       "Access-Control-Allow-Origin": "*",
     },
   },

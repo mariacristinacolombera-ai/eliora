@@ -16,7 +16,10 @@ try {
   Deno.serve = originalServe;
 }
 
-async function importHtml(html: string) {
+async function importHtml(
+  html: string,
+  url = "https://recipes.example/soup",
+) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (() => Promise.resolve(new Response(html, {
     headers: { "content-type": "text/html" },
@@ -24,7 +27,7 @@ async function importHtml(html: string) {
   try {
     const response = await handler(new Request("https://edge.example/import-recipe", {
       method: "POST",
-      body: JSON.stringify({ url: "https://recipes.example/soup" }),
+      body: JSON.stringify({ url }),
     }));
     equal(response.status, 200);
     return await response.json();
@@ -115,4 +118,39 @@ Deno.test("Nested scopes do not leak into parent text or properties", () => {
   equal(recipe?.description, "Soup today");
   equal(recipe?.recipeIngredient, undefined);
   equal(recipe?.totalTime, "PT30M");
+});
+
+Deno.test("Instagram caption produces a reviewable recipe draft", async () => {
+  const caption = `TOFU CROCCANTE
+INGREDIENTI
+200 g tofu
+1 cucchiaio olio
+PROCEDIMENTO
+Taglia il tofu a cubetti.
+Cuoci fino a doratura.
+#tofu`;
+
+  const html = `<meta property="og:description" content="${caption.replaceAll("\n", "&#10;")}">`;
+
+  const result = await importHtml(
+    html,
+    "https://www.instagram.com/reel/Ddj0Vwfti3L/",
+  );
+
+  equal(result.hasRecipe, false);
+  equal(result.draft?.title, "TOFU CROCCANTE");
+  equal(result.draft?.ingredients, [
+    "200 g tofu",
+    "1 cucchiaio olio",
+  ]);
+  equal(result.draft?.steps, [
+    "Taglia il tofu a cubetti.",
+    "Cuoci fino a doratura.",
+  ]);
+  equal(result.draft?.confidence, "partial");
+  equal(result.draft?.originalCaption, caption);
+
+  if (!Array.isArray(result.draft?.warnings)) {
+    throw new Error("Instagram draft must include warnings");
+  }
 });

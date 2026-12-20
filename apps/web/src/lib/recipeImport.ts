@@ -31,6 +31,65 @@ function createImportFieldId(
   return `import-${type}-${Date.now()}-${index}`;
 }
 
+function parseImportedIngredient(
+  ingredient: string,
+  index: number,
+): Ingredient {
+  const id = createImportFieldId("ingredient", index);
+  const original = ingredient.trim();
+
+  const fallback: Ingredient = {
+    id,
+    quantity: "",
+    unit: "",
+    name: original,
+  };
+
+  const normalized = original
+  .replace(/^(?:1\/2|½)(?=\s|[a-z])/i, "0.5")
+  .replace(/^(?:1\/4|¼)(?=\s|[a-z])/i, "0.25")
+  .replace(/^(?:3\/4|¾)(?=\s|[a-z])/i, "0.75")
+  .replace(/^(?:1\/8|⅛)(?=\s|[a-z])/i, "0.125");
+
+  const match = normalized.match(
+  /^(\d+(?:[.,]\d+)?)\s*(kg|mg|g|ml|cl|dl|l|cucchiai[oi]|cucchiain[oi]|pizzico|pizzichi|fili|filo|spicchio|spicchi|bicchier[ei]|tazz[ae]|bustin[ae]|vasett[oi]|fett[ae]|pezz[oi]|ramett[oi]|foglie|foglia)\s+(.+)$/i,
+);
+
+ if (!match) {
+  const countMatch = original.match(
+    /^(\d+)\s+((?:uovo|uova|tuorlo|tuorli|albume|albumi|banana|banane|mela|mele|pera|pere|limone|limoni|arancia|arance|avocado|carota|carote|zucchina|zucchine|patata|patate|cipolla|cipolle|pomodoro|pomodori|peperone|peperoni)\b.*)$/i,
+  );
+
+  if (countMatch) {
+    return {
+      id,
+      quantity: countMatch[1],
+      unit: "",
+      name: countMatch[2].trim(),
+    };
+  }
+
+  return fallback;
+}
+
+  const [, quantity, unit, rawName] = match;
+
+  const name = rawName
+    .replace(/^(?:di\s+|d['’])/i, "")
+    .trim();
+
+  if (!name) {
+    return fallback;
+  }
+
+  return {
+    id,
+    quantity: quantity.replace(",", "."),
+    unit,
+    name,
+  };
+}
+
 export function recipeImportDraftToFormValues(
   draft: RecipeImportDraft,
 ): RecipeImportFormValues {
@@ -47,12 +106,9 @@ export function recipeImportDraftToFormValues(
 
     ingredients:
       draft.ingredients.length > 0
-        ? draft.ingredients.map((ingredient, index) => ({
-            id: createImportFieldId("ingredient", index),
-            quantity: "",
-            unit: "",
-            name: ingredient,
-          }))
+        ? draft.ingredients.map((ingredient, index) =>
+          parseImportedIngredient(ingredient, index)
+        )
         : [
             {
               id: createImportFieldId("ingredient", 0),

@@ -135,6 +135,9 @@ const suggestedTags = existingTags
     baseRecipe?.notes ?? "",
   );
   const [memory, setMemory] = useState("");
+
+  const [instagramImportReviewed, setInstagramImportReviewed] = useState(false);
+
  const [ingredients, setIngredients] = useState<Ingredient[]>(
   baseRecipe && baseRecipe.ingredients.length > 0
     ? baseRecipe.ingredients.map((ingredient) => ({
@@ -224,7 +227,8 @@ const [newRecipeId] = useState(
 );
 
 const [sourceName, setSourceName] = useState(
-  baseRecipe?.source?.name ?? "",
+  baseRecipe?.source?.name ??
+    (importDraft?.originalCaption ? "Instagram" : ""),
 );
 const [sourceUrl, setSourceUrl] = useState(
   baseRecipe?.source?.url ??
@@ -346,6 +350,7 @@ function removeTag(tagToRemove: string) {
   if (
     !title.trim() ||
     !category ||
+    (importDraft?.originalCaption && !instagramImportReviewed) ||
     (!isEditing && status === "tried" && !firstPreparationDate) ||
     isLeaving ||
     isSubmitting
@@ -662,9 +667,55 @@ setTimeout(() => {
     ? "Aggiorna solo ciò che vuoi cambiare."
     : isCreatingVariant && baseRecipe
       ? `Partiamo da ${baseRecipe.title}`
-      : "Come si chiama?"}
+      : importDraft?.originalCaption
+  ? "Verifica i dati estratti prima di continuare."
+  : "Come si chiama?"}
 </p>
       </header>
+
+            {importDraft?.originalCaption && (
+        <section
+          aria-label="Revisione importazione Instagram"
+          style={{
+            padding: "16px",
+            marginBottom: "24px",
+            border: "1px solid #c9a66b",
+            borderRadius: "12px",
+          }}
+        >
+          <h2>Controlla la ricetta importata</h2>
+
+          <p>
+            L'estrazione da Instagram potrebbe essere incompleta.
+            Confronta ingredienti e procedimento con il testo originale
+            prima di salvare.
+          </p>
+
+          {importDraft.warnings?.map((warning, index) => (
+            <p key={index}>⚠️ {warning}</p>
+          ))}
+
+          <details>
+            <summary>Mostra la didascalia originale</summary>
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              {importDraft.originalCaption}
+            </p>
+          </details>
+          <label style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
+  <input
+    type="checkbox"
+    checked={instagramImportReviewed}
+    onChange={(event) =>
+      setInstagramImportReviewed(event.target.checked)
+    }
+  />
+  <span>
+    Ho confrontato ingredienti e procedimento con la didascalia
+    originale e verificato eventuali dati mancanti.
+  </span>
+</label>
+        </section>
+      )}
 
       <div className="new-recipe-page__field">
         <label
@@ -1399,16 +1450,23 @@ setTimeout(() => {
         className="new-recipe-page__continue eliora-button--primary"
         type="button"
         disabled={
-          !title.trim() ||
-          !category ||
-          (!isEditing && status === "tried" && !firstPreparationDate) ||
-          isLeaving ||
-          isSubmitting
-        }
+  !title.trim() ||
+  !category ||
+  (Boolean(importDraft?.originalCaption) && !instagramImportReviewed) ||
+  (!isEditing && status === "tried" && !firstPreparationDate) ||
+  isLeaving ||
+  isSubmitting
+}
         onClick={handleSave}
       >
         {isSubmitting ? "Salvataggio..." : "Salva ricetta"}
       </button>
+      {importDraft?.originalCaption && !instagramImportReviewed && (
+  <p role="status" className="new-recipe-page__save-error">
+    Prima di salvare, confronta la ricetta con la didascalia Instagram
+    e seleziona la casella di conferma nel pannello in alto.
+  </p>
+)}
       {saveError && (
         <p className="new-recipe-page__save-error" role="alert">
           {saveError}

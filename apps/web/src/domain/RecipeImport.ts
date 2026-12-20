@@ -13,4 +13,8 @@ export type RecipeImportDraft = {
 
   sourceUrl: string;
   imageUrl?: string;
+
+  confidence?: "high" | "partial" | "low";
+  warnings?: string[];
+  originalCaption?: string;
 };
