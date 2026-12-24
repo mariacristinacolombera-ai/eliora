@@ -1351,20 +1351,20 @@ setTimeout(() => {
           aria-label="Unità di misura"
         />
 
-        <input
-          className="new-recipe-page__ingredient-name"
-          type="text"
-          value={ingredient.name}
-          onChange={(event) =>
-            updateIngredient(
-              ingredient.id,
-              "name",
-              event.target.value,
-            )
-          }
-          placeholder="Ingrediente"
-          aria-label="Ingrediente"
-        />
+        <textarea
+  className="new-recipe-page__ingredient-name"
+  rows={1}
+  value={ingredient.name}
+  onChange={(event) =>
+    updateIngredient(
+      ingredient.id,
+      "name",
+      event.target.value,
+    )
+  }
+  placeholder="Ingrediente"
+  aria-label="Ingrediente"
+/>
 
         <button
           type="button"

@@ -52,18 +52,18 @@ function parseImportedIngredient(
     .replace(/^(?:1\/8|⅛)(?=\s|[a-z])/i, "0.125");
 
   const match = normalized.match(
-    /^(\d+(?:[.,]\d+)?)\s*(kg|mg|g|ml|cl|dl|l|cucchiaio?|cucchiain[oi]|pizzico|pizzichi|fili|filo|spicchio|spicchi|bicchier[ei]|tazz[ae]|bustin[ae]|vasett[oi]|fett[ae]|pezz[oi]|ramett[oi]|foglie|foglia)\s+(.+)$/i,
-  );
+  /^(\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?)\s*(kg|mg|g|ml|cl|dl|l|cucchiaio?|cucchiain[oi]|pizzico|pizzichi|fili|filo|spicchio|spicchi|bicchier[ei]|tazz[ae]|bustin[ae]|vasett[oi]|fett[ae]|pezz[oi]|ramett[oi]|foglie|foglia)\s+(.+)$/i,
+);
 
   if (!match) {
     const countMatch = original.match(
-      /^(\d+)\s+((?:uovo|uova|tuorlo|tuorli|albume|albumi|banana|banane|mela|mele|pera|pere|limone|limoni|arancia|arance|avocado|carota|carote|zucchina|zucchine|patata|patate|cipolla|cipolle|pomodoro|pomodori|peperone|peperoni)\b.*)$/i,
-    );
+  /^(\d+(?:\s*[-–—]\s*\d+)?)\s+((?:uovo|uova|tuorlo|tuorli|albume|albumi|banana|banane|mela|mele|pera|pere|limone|limoni|arancia|arance|avocado|carota|carote|zucchina|zucchine|patata|patate|cipolla|cipolle|pomodoro|pomodori|peperone|peperoni)\b.*)$/i,
+);
 
     if (countMatch) {
       return {
         id,
-        quantity: countMatch[1],
+        quantity: countMatch[1].replace(/\s*[-–—]\s*/g, "–"),
         unit: "",
         name: countMatch[2].trim(),
       };
@@ -91,7 +91,9 @@ function parseImportedIngredient(
 
   return {
     id,
-    quantity: quantity.replace(",", "."),
+   quantity: quantity
+  .replace(/,/g, ".")
+  .replace(/\s*[-–—]\s*/g, "–"),
     unit,
     name,
   };

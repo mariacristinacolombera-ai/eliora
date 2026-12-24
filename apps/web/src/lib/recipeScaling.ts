@@ -41,11 +41,43 @@ function formatQuantity(value: number): string {
   return String(rounded).replace(".", ",");
 }
 
+export function parseQuantityRange(
+  value: string,
+): [number, number] | null {
+  const match = value.trim().match(
+    /^(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)$/,
+  );
+
+  if (!match) {
+    return null;
+  }
+
+  const min = parseQuantity(match[1]);
+  const max = parseQuantity(match[2]);
+
+  if (min === null || max === null || min > max) {
+    return null;
+  }
+
+  return [min, max];
+}
+
 export function scaleIngredients(
   ingredients: Ingredient[],
   factor: number,
 ): Ingredient[] {
   return ingredients.map((ingredient) => {
+    const range = parseQuantityRange(
+      ingredient.quantity,
+    );
+
+    if (range !== null) {
+      return {
+        ...ingredient,
+        quantity: `${formatQuantity(range[0] * factor)}–${formatQuantity(range[1] * factor)}`,
+      };
+    }
+
     const numericQuantity =
       parseQuantity(ingredient.quantity);
 
