@@ -722,9 +722,26 @@ export function normalizeRecipe(input: unknown): NormalizeRecipeResult {
     addIssue(issues, "isSpecial", "invalid_boolean", "Invalid isSpecial flag omitted.");
   }
 
+  const rawCreatedAt = nonEmptyString(input.createdAt);
+
+const createdAt =
+  rawCreatedAt && Number.isFinite(new Date(rawCreatedAt).getTime())
+    ? rawCreatedAt
+    : undefined;
+
+if (input.createdAt !== undefined && !createdAt) {
+  addIssue(
+    issues,
+    "createdAt",
+    "invalid_created_at",
+    "Invalid creation date omitted without inventing a replacement.",
+  );
+}
+
   const recipe: Recipe = {
     id,
     title,
+    createdAt,
     parentRecipeId,
     category,
     tags: normalizeTags(input.tags, issues),

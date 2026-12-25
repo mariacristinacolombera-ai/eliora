@@ -168,25 +168,25 @@ export default function App() {
 
 
   async function addRecipe(recipe: Recipe) {
-  await saveRecipeToSupabase(recipe);
+  const createdAt = await saveRecipeToSupabase(recipe);
 
   setRecipes((currentRecipes) => [
-    recipe,
+    { ...recipe, createdAt },
     ...currentRecipes,
   ]);
 }
 
 async function updateRecipe(updatedRecipe: Recipe) {
   try {
-    await saveRecipeToSupabase(updatedRecipe);
+    const createdAt = await saveRecipeToSupabase(updatedRecipe);
 
-    setRecipes((currentRecipes) =>
-      currentRecipes.map((recipe) =>
-        recipe.id === updatedRecipe.id
-          ? updatedRecipe
-          : recipe,
-      ),
-    );
+setRecipes((currentRecipes) =>
+  currentRecipes.map((recipe) =>
+    recipe.id === updatedRecipe.id
+      ? { ...updatedRecipe, createdAt }
+      : recipe,
+  ),
+);
 
     return true;
   } catch (error) {
@@ -207,7 +207,12 @@ async function detachRecipeVariant(variant: Recipe): Promise<boolean> {
   let confirmedVariant: Recipe = detachedVariant;
 
   try {
-    await saveRecipeToSupabase(detachedVariant);
+    const createdAt = await saveRecipeToSupabase(detachedVariant);
+
+confirmedVariant = {
+  ...detachedVariant,
+  createdAt,
+};
   } catch (error) {
     console.error(
       "Errore nello scollegamento della variante da Supabase:",

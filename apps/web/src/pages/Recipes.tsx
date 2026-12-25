@@ -11,6 +11,11 @@ import type { Recipe } from "../domain/Recipe";
 import { getLatestPreparation } from "../lib/recipePreparations";
 import { createRecipePhotoSignedUrls } from "../lib/recipePhotosRepository";
 import { importRecipeFromUrl } from "../lib/recipeImportRepository";
+import { searchRecipes } from "../lib/recipeSearch";
+import {
+  sortRecipes,
+  type RecipeSortOrder,
+} from "../lib/recipeSorting";
 
 type RecipesProps = {
   recipes: Recipe[];
@@ -37,6 +42,8 @@ const [showAddedMessage, setShowAddedMessage] =
   useState(false);
 
 const [searchQuery, setSearchQuery] = useState("");
+const [sortOrder, setSortOrder] =
+  useState<RecipeSortOrder>("newest");
 const [showImportForm, setShowImportForm] = useState(false);
 const [importUrl, setImportUrl] = useState("");
 const [isImporting, setIsImporting] = useState(false);
@@ -76,29 +83,13 @@ async function handleImportRecipe() {
   }
 }
 
-const normalizedSearch = searchQuery
-  .trim()
-  .toLowerCase();
-
-const filteredRecipes = useMemo(() => recipes.filter((recipe) => {
-  const matchesTitle = recipe.title
-    .toLowerCase()
-    .includes(normalizedSearch);
-
-  const matchesCategory = recipe.category
-    .toLowerCase()
-    .includes(normalizedSearch);
-
-  const matchesTags = recipe.tags.some((tag) =>
-    tag.toLowerCase().includes(normalizedSearch),
-  );
-
-  return (
-    matchesTitle ||
-    matchesCategory ||
-    matchesTags
-  );
-}), [normalizedSearch, recipes]);
+const filteredRecipes = useMemo(
+  () => sortRecipes(
+    searchRecipes(recipes, searchQuery),
+    sortOrder,
+  ),
+  [recipes, searchQuery, sortOrder],
+);
 
 const latestPreparation = getLatestPreparation(
   recipes.flatMap((recipe) => recipe.preparations ?? []),
@@ -311,6 +302,56 @@ const cleanNavigationTimer = setTimeout(() => {
   value={searchQuery}
   onChange={setSearchQuery}
 />
+
+<div className="recipes-page__toolbar">
+  <div className="recipes-page__sort">
+    <svg
+      className="recipes-page__sort-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 6h16M4 12h11M4 18h6" />
+    </svg>
+
+    <select
+      id="recipe-sort"
+      className="recipes-page__sort-select"
+      aria-label="Ordina le ricette per"
+      value={sortOrder}
+      onChange={(event) =>
+        setSortOrder(event.target.value as RecipeSortOrder)
+      }
+    >
+      <option value="newest">Ultime aggiunte</option>
+      <option value="oldest">Prime aggiunte</option>
+      <option value="last-prepared">Ultime preparate</option>
+      <option value="title-asc">Titolo A–Z</option>
+      <option value="title-desc">Titolo Z–A</option>
+    </select>
+
+    <svg
+      className="recipes-page__sort-chevron"
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  </div>
+</div>
 
 
       <button

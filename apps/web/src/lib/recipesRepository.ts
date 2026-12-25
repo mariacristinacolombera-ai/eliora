@@ -26,7 +26,7 @@ function logNormalizationIssues(
 
 export async function saveRecipeToSupabase(
   recipe: Recipe,
-): Promise<void> {
+): Promise<string> {
   const {
     data: { user },
     error: userError,
@@ -40,18 +40,24 @@ export async function saveRecipeToSupabase(
     throw new Error("User not authenticated");
   }
 
-  const { error } = await supabase
-    .from("recipes")
-    .upsert({
-      id: recipe.id,
-      user_id: user.id,
-      data: recipe,
-      updated_at: new Date().toISOString(),
-    });
+  const { createdAt: _createdAt, ...recipeData } = recipe;
 
-  if (error) {
-    throw error;
-  }
+  const { data, error } = await supabase
+  .from("recipes")
+  .upsert({
+    id: recipe.id,
+    user_id: user.id,
+    data: recipeData,
+    updated_at: new Date().toISOString(),
+  })
+  .select("created_at")
+  .single();
+
+if (error) {
+  throw error;
+}
+
+return data.created_at;
 }
 
 export async function loadRecipesFromSupabase(): Promise<
@@ -81,7 +87,10 @@ export async function loadRecipesFromSupabase(): Promise<
   }
 
   return (data ?? []).flatMap((row, rowIndex) => {
-    const result = normalizeRecipe(row.data);
+    const result = normalizeRecipe({
+  ...row.data,
+  createdAt: row.created_at,
+});
 
     if (!result.ok) {
       console.error("Invalid Recipe JSON skipped during list load.", {
@@ -118,7 +127,7 @@ export async function loadRecipeFromSupabase(
 
   const { data, error } = await supabase
     .from("recipes")
-    .select("data")
+    .select("data, created_at")
     .eq("id", recipeId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -131,7 +140,10 @@ export async function loadRecipeFromSupabase(
     return { status: "not_found" };
   }
 
-  const result = normalizeRecipe(data.data);
+  const result = normalizeRecipe({
+  ...data.data,
+  createdAt: data.created_at,
+});
 
   if (!result.ok) {
     console.error("Invalid Recipe JSON found during single Recipe load.", {

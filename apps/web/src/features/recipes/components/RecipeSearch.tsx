@@ -16,7 +16,8 @@ export default function RecipeSearch({
         type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Cerca una ricetta..."
+        placeholder="Cerca per titolo o ingrediente..."
+aria-label="Cerca ricette per titolo, ingrediente, categoria o tag"
       />
     </div>
   );

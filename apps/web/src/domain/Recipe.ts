@@ -48,6 +48,7 @@ export type RecipePreparation = {
 export type Recipe = {
   id: string;
   title: string;
+  createdAt?: string;
   parentRecipeId?: string;
   category: string;
   tags: string[];
