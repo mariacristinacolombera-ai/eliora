@@ -1,0 +1,207 @@
+.recipe-filters {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 560px);
+  max-width: 100%;
+  max-height: 85dvh;
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--color-border-soft);
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: #faf6ed;
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+.recipe-filters::backdrop {
+  background: rgba(25, 35, 32, 0.4);
+}
+
+.recipe-filters__panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 85dvh;
+}
+
+.recipe-filters__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 1.25rem 1.25rem 1rem;
+}
+
+.recipe-filters__header h2 {
+  margin: 0;
+  font-family: var(--font-content);
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--color-primary);
+}
+
+.recipe-filters__close {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 1.75rem;
+  cursor: pointer;
+}
+
+.recipe-filters__content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.25rem;
+}
+
+.recipe-filters__section {
+  min-width: 0;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.recipe-filters__section + .recipe-filters__section {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-border-soft);
+}
+
+.recipe-filters__section legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0;
+  color: var(--color-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.recipe-filters__chips {
+  clear: both;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.recipe-filters__chip {
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--color-border-soft);
+  border-radius: 999px;
+  background: rgba(255, 252, 245, 0.7);
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.recipe-filters__chip[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.recipe-filters__statuses {
+  clear: both;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.recipe-filters__status {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.5rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.recipe-filters__status input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.recipe-filters__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem
+    max(1.25rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border-soft);
+}
+
+.recipe-filters__reset,
+.recipe-filters__apply {
+  min-height: 2.75rem;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.recipe-filters__reset {
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.recipe-filters__apply {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.recipe-filters button:focus-visible,
+.recipe-filters input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+@media (min-width: 768px) {
+  .recipe-filters {
+    inset: 0;
+    margin: auto;
+    border-radius: 1.5rem;
+    max-height: 80dvh;
+  }
+
+  .recipe-filters__panel {
+    max-height: 80dvh;
+  }
+}
+
+.recipe-filters__section:first-child .recipe-filters__chip {
+  text-transform: capitalize;
+}
+
+.recipe-filters__statuses {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+  row-gap: 0.25rem;
+}
+
+.recipe-filters__content {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-soft) transparent;
+}

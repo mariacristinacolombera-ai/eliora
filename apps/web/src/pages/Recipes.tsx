@@ -12,10 +12,18 @@ import { getLatestPreparation } from "../lib/recipePreparations";
 import { createRecipePhotoSignedUrls } from "../lib/recipePhotosRepository";
 import { importRecipeFromUrl } from "../lib/recipeImportRepository";
 import { searchRecipes } from "../lib/recipeSearch";
+import RecipeFiltersPanel from "../features/recipes/components/RecipeFiltersPanel";
 import {
   sortRecipes,
   type RecipeSortOrder,
 } from "../lib/recipeSorting";
+import {
+  createEmptyRecipeFilters,
+  filterRecipes,
+  getRecipeFilterOptions,
+  countActiveRecipeFilters,
+  type RecipeFilters,
+} from "../lib/recipeFilters";
 
 type RecipesProps = {
   recipes: Recipe[];
@@ -44,6 +52,11 @@ const [showAddedMessage, setShowAddedMessage] =
 const [searchQuery, setSearchQuery] = useState("");
 const [sortOrder, setSortOrder] =
   useState<RecipeSortOrder>("newest");
+const [filters, setFilters] = useState<RecipeFilters>(
+  createEmptyRecipeFilters,
+);
+
+const [showFilters, setShowFilters] = useState(false);
 const [showImportForm, setShowImportForm] = useState(false);
 const [importUrl, setImportUrl] = useState("");
 const [isImporting, setIsImporting] = useState(false);
@@ -84,12 +97,23 @@ async function handleImportRecipe() {
 }
 
 const filteredRecipes = useMemo(
-  () => sortRecipes(
-    searchRecipes(recipes, searchQuery),
-    sortOrder,
-  ),
-  [recipes, searchQuery, sortOrder],
+  () =>
+    sortRecipes(
+      filterRecipes(
+        searchRecipes(recipes, searchQuery),
+        filters,
+      ),
+      sortOrder,
+    ),
+  [recipes, searchQuery, filters, sortOrder],
 );
+
+const filterOptions = useMemo(
+  () => getRecipeFilterOptions(recipes),
+  [recipes],
+);
+
+const activeFilterCount = countActiveRecipeFilters(filters);
 
 const latestPreparation = getLatestPreparation(
   recipes.flatMap((recipe) => recipe.preparations ?? []),
@@ -304,6 +328,37 @@ const cleanNavigationTimer = setTimeout(() => {
 />
 
 <div className="recipes-page__toolbar">
+  <button
+  type="button"
+  className="recipes-page__filter-toggle"
+  aria-haspopup="dialog"
+  aria-expanded={showFilters}
+  onClick={() => setShowFilters(true)}
+>
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M4 7h16M4 17h16" />
+    <circle cx="9" cy="7" r="2" fill="#faf6ed" />
+    <circle cx="15" cy="17" r="2" fill="#faf6ed" />
+  </svg>
+
+  Filtri
+
+  {activeFilterCount > 0 && (
+    <span className="recipes-page__filter-count">
+      {activeFilterCount}
+    </span>
+  )}
+</button>
   <div className="recipes-page__sort">
     <svg
       className="recipes-page__sort-icon"
@@ -353,26 +408,58 @@ const cleanNavigationTimer = setTimeout(() => {
   </div>
 </div>
 
+<RecipeFiltersPanel
+  open={showFilters}
+  filters={filters}
+  categories={filterOptions.categories}
+  tags={filterOptions.tags}
+  resultCount={filteredRecipes.length}
+  onChange={setFilters}
+  onClose={() => setShowFilters(false)}
+/>
 
-      <button
-        type="button"
-        className="recipes-page__new-button eliora-button--primary"
-        onClick={() => navigate("/recipes/new")}
-       >
-       + Nuova ricetta
-      </button>
+      <div className="recipes-page__actions">
+  <button
+    type="button"
+    className="recipes-page__new-button eliora-button--primary"
+    onClick={() => navigate("/recipes/new")}
+  >
+    + Nuova ricetta
+  </button>
 
-      <button
-  type="button"
-  className="recipes-page__import-toggle"
-  onClick={() => {
-    setShowImportForm((current) => !current);
-    setImportError(undefined);
-  }}
-  aria-expanded={showImportForm}
->
-  {showImportForm ? "Chiudi importazione" : "Importa da un link"}
-</button>
+  <button
+    type="button"
+    className="recipes-page__import-toggle"
+    onClick={() => {
+      setShowImportForm((current) => !current);
+      setImportError(undefined);
+    }}
+    aria-expanded={showImportForm}
+  >
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {showImportForm ? (
+        <path d="m6 6 12 12M18 6 6 18" />
+      ) : (
+        <>
+          <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+          <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+        </>
+      )}
+    </svg>
+
+    {showImportForm ? "Chiudi importazione" : "Importa da link"}
+  </button>
+</div>
 
     {showImportForm && (
   <div className="recipes-page__import-panel">
