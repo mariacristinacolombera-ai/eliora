@@ -1,7 +1,7 @@
 
 # Eliora — Roadmap di sviluppo
 
-Ultimo aggiornamento: 25 dicembre 2026
+Ultimo aggiornamento: 27 dicembre 2026
 
 ## Visione
 
@@ -26,13 +26,21 @@ prima, durante e dopo la preparazione di una ricetta.
 
 ## Avanzamento complessivo
 
-- Attività completate: 9/31
-- Avanzamento per numero di attività: 29%
+- Attività completate: 14/31
+- Avanzamento per numero di attività: 45,2%
 - Inizio pianificazione: 21 dicembre 2026
 - Obiettivo indicativo: 21 marzo 2027
 
 Le percentuali rappresentano il numero di attività
 completate, non il tempo di sviluppo.
+
+| Fase | Attività completate | Avanzamento |
+| --- | ---: | ---: |
+| A — Consolidamento e usabilità | 7/9 | 77,8% |
+| B — Consultazione del ricettario | 7/8 | 87,5% |
+| C — Conservazione e rigenerazione | 0/6 | 0% |
+| D — Preparazione guidata e notifiche | 0/8 | 0% |
+| Totale | 14/31 | 45,2% |
 
 ---
 
@@ -52,15 +60,15 @@ Stato: 7/9 completate
 
 ## Fase B — Consultazione del ricettario
 
-Stato: 5/8 completate
+Stato: 7/8 completate
 
 - [x] Ricerca per titolo, ingredienti, categoria e tag.
 - [x] Ordinamento delle ricette.
 - [x] Filtri per categoria.
 - [x] Filtri per tag e stato.
 - [x] Combinazione di ricerca, filtri e ordinamento.
-- [ ] Compattazione delle schede e delle azioni principali.
-- [ ] Anteprima dei ricordi limitata a due righe.
+- [x] Compattazione delle schede e delle azioni principali.
+- [x] Anteprima dei ricordi limitata a due righe.
 - [ ] Revisione complessiva dell'esperienza mobile.
 
 ### Decisioni funzionali
@@ -89,7 +97,24 @@ Interfaccia:
 - Pulsante Filtri a sinistra, ordinamento a destra.
 - Nuova ricetta e Importa da link affiancati.
 - Mantenimento dell'identità grafica di Eliora.
+- Riduzione degli spazi interni e della distanza tra le schede.
+- Categoria sempre visibile nelle schede.
+- Visualizzazione di massimo due tag per scheda.
+- Indicatore +N per i tag non visualizzati.
+- Tutti i tag restano disponibili per ricerca e filtri.
+- Layout compatto e adattabile alla presenza della fotografia.
+- Titolo, eventuale riferimento alla ricetta originale e tag
+  affiancati alla fotografia nelle schede con copertina.
+- Anteprima dei ricordi estesa all'intera larghezza della scheda.
+- Anteprima dei ricordi limitata a due righe.
 - Ricordi completi sempre disponibili nel dettaglio.
+- Nessuna modifica al contenuto originale dei ricordi.
+
+### Verifiche residue
+
+- Collaudo su smartphone dopo la pubblicazione.
+- Verifica del layout delle schede delle varianti quando
+  sarà disponibile una ricetta reale con tale caratteristica.
 
 ## Fase C — Conservazione e rigenerazione
 
@@ -160,22 +185,48 @@ Stato: 0/8 completate
 La pianificazione è indicativa e può essere aggiornata
 in base alla complessità effettiva delle funzionalità.
 
+Al 27 dicembre 2026, lo sviluppo risulta in anticipo
+rispetto alla pianificazione originale.
+
+L'anticipo costituisce un margine per verifiche,
+rifiniture e gestione di eventuali imprevisti,
+senza compromettere la qualità delle implementazioni.
+
 ---
 
 ## Backlog tecnico e funzionale
 
 Attività non incluse nel conteggio della roadmap.
 
+### Usabilità e interfaccia
+
+- [ ] Visualizzare i tag nascosti premendo l'indicatore +N
+  nelle schede delle ricette, mediante un piccolo pannello
+  o popover dedicato.
+- [ ] Rendere automaticamente espandibili in altezza
+  i campi Ricordi e Note/consigli, sia in creazione
+  sia in modifica, anche quando viene incollato un testo lungo.
+- [ ] Rinominare la categoria Pane in Pane e lievitati,
+  preservando le associazioni delle ricette esistenti
+  ed evitando la creazione di categorie duplicate.
+- [ ] Ingrandimento delle fotografie delle preparazioni.
+- [ ] Rifinitura grafica delle fotografie.
+- [ ] Preferenze di visualizzazione delle sezioni.
+- [ ] Ulteriori filtri per tempi, fonte e preferiti.
+
+### Ottimizzazione e affidabilità
+
 - [ ] Ottimizzazione del bundle JavaScript.
 - [ ] Ottimizzazione degli asset grafici più pesanti.
 - [ ] Ridurre le richieste di URL firmati delle fotografie.
 - [ ] Verifica pratica dell'isolamento tra account.
-- [ ] Ingrandimento delle fotografie delle preparazioni.
-- [ ] Rifinitura grafica delle fotografie.
+- [ ] Verificare il layout compatto delle schede delle varianti
+  quando sarà disponibile una variante reale.
+
+### Condivisione
+
 - [ ] Condivisione selettiva delle ricette.
 - [ ] Eventuale spazio familiare condiviso.
-- [ ] Preferenze di visualizzazione delle sezioni.
-- [ ] Ulteriori filtri per tempi, fonte e preferiti.
 
 ---
 
@@ -186,36 +237,106 @@ Attività non incluse nel conteggio della roadmap.
 - createdAt è disponibile nel modello applicativo.
 - La data di creazione non viene duplicata nel JSON.
 - Una modifica non deve alterare la data di creazione.
+- La data di Supabase prevale su eventuali date presenti
+  nel JSON della ricetta.
 - Le date mancanti o non valide non vengono inventate.
+- Una data autorevole non valida non viene sostituita
+  silenziosamente da una data presente nel JSON.
+- I dati strutturalmente malformati vengono trasmessi
+  intatti al normalizzatore per preservare la diagnostica.
+- La normalizzazione dei dati persistenti è condivisa
+  tra il caricamento dell'archivio e della singola ricetta.
+- Le ricette non valide vengono escluse dal caricamento
+  e accompagnate da diagnostica.
+- La normalizzazione non modifica il JSON originale.
 - Le ricette importate richiedono revisione prima del salvataggio.
 - Le informazioni incomplete devono essere segnalate.
 - Le modifiche al modello devono preservare i dati esistenti.
+- Le limitazioni grafiche delle anteprime non devono
+  comportare modifiche o perdita dei dati originali.
 
 ---
 
 ## Stato delle verifiche
 
-Ultimo aggiornamento: 25 dicembre 2026
+Ultimo aggiornamento: 27 dicembre 2026
 
 | Area | Test superati |
 | --- | ---: |
-| Importazione frontend | 104 |
+| Importazione frontend | 35 |
 | Ridimensionamento quantità | 18 |
 | Ricerca | 21 |
 | Ordinamento | 11 |
-| Totale frontend | 85 |
-| Backend (ultima verifica) | 28 |
-| Totale | 113 |
+| Filtri | 19 |
+| Normalizzazione dati Supabase | 15 |
+| Totale frontend | 119 |
+| Backend (ultima verifica precedente) | 28 |
+| Totale | 147 |
 
+### Verifiche automatiche
+
+- Suite frontend: 119 test superati, 0 falliti.
+- Suite backend: 28 test superati nell'ultima verifica precedente.
 - Build di produzione: superata.
-- Deploy Vercel: completato.
-- Collaudo mobile: superato.
-- Persistenza della data di creazione: verificata.
+- Tempo di build: 2,17 secondi.
+- Errori TypeScript e CSS in VS Code: nessuno segnalato.
 
+### Verifiche funzionali
+
+- Persistenza della data di creazione: verificata.
+- Ricerca, filtri e ordinamento: verificati.
+- Compattazione delle schede: verificata in ambiente locale.
+- Schede con e senza fotografia: verificate.
+- Titoli brevi e lunghi: verificati.
+- Limitazione dei tag visibili: verificata.
+- Ricordi brevi e lunghi: verificati.
+- Visualizzazione integrale dei ricordi nel dettaglio: verificata.
+- Ricerca e filtri sui tag non visualizzati: verificati.
+- Layout delle varianti: verifica futura.
+
+### Pubblicazione
+
+- Ultimo deploy precedentemente verificato: 25 dicembre 2026.
+- Aggiornamento del 27 dicembre: pronto per commit e push.
+- Collaudo mobile dell'aggiornamento: da effettuare.
+
+### Avvisi tecnici non bloccanti
+
+- Bundle JavaScript principale: 551,91 kB dopo minificazione.
+- Avviso Vite relativo alla dimensione dei chunk.
+- Avvisi Git relativi alla conversione LF/CRLF.
+- Ottimizzazione del bundle e degli asset già prevista nel backlog.
 
 ---
 
 ## Diario di sviluppo
+
+### 27 dicembre 2026
+
+- Completata la compattazione delle schede delle ricette.
+- Ridotti gli spazi interni e la distanza tra le schede.
+- Limitata la visualizzazione a due tag per scheda.
+- Introdotto l'indicatore +N per i tag nascosti.
+- Preservata la disponibilità di tutti i tag per ricerca e filtri.
+- Ottimizzato il layout delle schede con fotografia.
+- Estesa l'anteprima dei ricordi all'intera larghezza della scheda.
+- Limitata l'anteprima dei ricordi a due righe.
+- Preservata la visualizzazione integrale dei ricordi nel dettaglio.
+- Superate otto verifiche funzionali in ambiente locale.
+- Rimandata la verifica delle varianti in assenza di ricette
+  reali con tale caratteristica.
+- Rafforzata la normalizzazione dei dati provenienti da Supabase.
+- Estratta la funzione normalizeStoredRecipe in un modulo
+  indipendente e verificabile senza accesso al database.
+- Preservata la diagnostica dei dati strutturalmente malformati.
+- Verificata la precedenza della data di creazione autorevole.
+- Aggiunti 15 test automatici per la normalizzazione.
+- Suite frontend complessiva: 119 test superati, 0 falliti.
+- Build di produzione completata positivamente.
+- Aggiunte tre nuove attività funzionali al backlog:
+  visualizzazione dei tag nascosti, espansione automatica
+  dei campi testuali e ridenominazione della categoria Pane.
+- Aggiornamento pronto per la pubblicazione.
 
 ### 25 dicembre 2026
 
@@ -251,11 +372,26 @@ Ultimo aggiornamento: 25 dicembre 2026
 
 ## Prossima sessione
 
-Obiettivo: filtri del ricettario.
+Obiettivo: completamento della fase A e consolidamento
+dell'esperienza di inserimento delle ricette.
 
-- Compattazione delle schede ricetta.
-- Anteprima dei ricordi limitata a due righe.
-- Revisione complessiva dell'interfaccia mobile.
+### Priorità
+
+- Segnalazione dei campi obbligatori mancanti al salvataggio.
+- Miglioramento dell'accessibilità della didascalia originale
+  delle ricette importate.
+
+### Rifiniture compatibili con la sessione
+
+- Espansione automatica dei campi Ricordi e Note/consigli.
+- Ridenominazione della categoria Pane in Pane e lievitati,
+  previa verifica della gestione delle categorie esistenti.
+
+### Obiettivo successivo
+
+Avviare la fase C — Conservazione e rigenerazione,
+partendo dalla definizione del modello dati e
+dell'esperienza utente.
 
 ---
 
@@ -268,4 +404,5 @@ Obiettivo: filtri del ricettario.
 5. Eseguire commit e push.
 6. Verificare il deploy.
 7. Effettuare il collaudo mobile.
-8. Definire il prossimo obiettivo.
+8. Registrare l'esito delle verifiche.
+9. Definire il prossimo obiettivo.

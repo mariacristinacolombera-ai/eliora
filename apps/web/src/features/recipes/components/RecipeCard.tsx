@@ -36,6 +36,9 @@ const displayedCoverUrl =
     ? coverImageUrl
     : undefined;
   
+const visibleTags = recipe.tags.slice(0, 2);
+const hiddenTagCount = recipe.tags.length - visibleTags.length;
+
   return (
     <article
   className={`recipe-card surface-paper-soft ${
@@ -70,14 +73,23 @@ const displayedCoverUrl =
   {recipe.category}
 </span>
 
-        {recipe.tags.map((tag) => (
-          <span
-            key={tag}
-            className="recipe-card__tag eliora-tag eliora-tag--meta"
-          >
-            {tag}
-          </span>
-        ))}
+        {visibleTags.map((tag) => (
+  <span
+    key={tag}
+    className="recipe-card__tag eliora-tag eliora-tag--meta"
+  >
+    {tag}
+  </span>
+))}
+
+{hiddenTagCount > 0 && (
+  <span
+    className="recipe-card__more-tags"
+    aria-label={`Altri ${hiddenTagCount} tag`}
+  >
+    +{hiddenTagCount}
+  </span>
+)}
 
       </div>
       {displayedMemory && (

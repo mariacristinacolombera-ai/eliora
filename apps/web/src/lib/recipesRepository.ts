@@ -1,8 +1,8 @@
 import type { Recipe } from "../domain/Recipe";
-import {
-  normalizeRecipe,
-  type NormalizeRecipeIssue,
+import type {
+  NormalizeRecipeIssue,
 } from "../domain/normalizeRecipe";
+import { normalizeStoredRecipe } from "./normalizeStoredRecipe";
 import { supabase } from "./supabase";
 
 export type LoadRecipeFromSupabaseResult =
@@ -87,10 +87,10 @@ export async function loadRecipesFromSupabase(): Promise<
   }
 
   return (data ?? []).flatMap((row, rowIndex) => {
-    const result = normalizeRecipe({
-  ...row.data,
-  createdAt: row.created_at,
-});
+    const result = normalizeStoredRecipe(
+  row.data,
+  row.created_at,
+);
 
     if (!result.ok) {
       console.error("Invalid Recipe JSON skipped during list load.", {
@@ -140,10 +140,10 @@ export async function loadRecipeFromSupabase(
     return { status: "not_found" };
   }
 
-  const result = normalizeRecipe({
-  ...data.data,
-  createdAt: data.created_at,
-});
+  const result = normalizeStoredRecipe(
+  data.data,
+  data.created_at,
+);
 
   if (!result.ok) {
     console.error("Invalid Recipe JSON found during single Recipe load.", {
