@@ -1,4 +1,4 @@
-
+﻿
 # Eliora — Roadmap di sviluppo
 
 Ultimo aggiornamento: 27 dicembre 2026
@@ -26,8 +26,8 @@ prima, durante e dopo la preparazione di una ricetta.
 
 ## Avanzamento complessivo
 
-- Attività completate: 14/31
-- Avanzamento per numero di attività: 45,2%
+- Attività completate: 15/31
+- Avanzamento per numero di attività: 48,4%
 - Inizio pianificazione: 21 dicembre 2026
 - Obiettivo indicativo: 21 marzo 2027
 
@@ -37,10 +37,10 @@ completate, non il tempo di sviluppo.
 | Fase | Attività completate | Avanzamento |
 | --- | ---: | ---: |
 | A — Consolidamento e usabilità | 7/9 | 77,8% |
-| B — Consultazione del ricettario | 7/8 | 87,5% |
+| B — Consultazione del ricettario | 8/8 | 100% |
 | C — Conservazione e rigenerazione | 0/6 | 0% |
 | D — Preparazione guidata e notifiche | 0/8 | 0% |
-| Totale | 14/31 | 45,2% |
+| Totale | 15/31 | 48,4% |
 
 ---
 
@@ -60,7 +60,7 @@ Stato: 7/9 completate
 
 ## Fase B — Consultazione del ricettario
 
-Stato: 7/8 completate
+Stato: 8/8 completate
 
 - [x] Ricerca per titolo, ingredienti, categoria e tag.
 - [x] Ordinamento delle ricette.
@@ -69,7 +69,7 @@ Stato: 7/8 completate
 - [x] Combinazione di ricerca, filtri e ordinamento.
 - [x] Compattazione delle schede e delle azioni principali.
 - [x] Anteprima dei ricordi limitata a due righe.
-- [ ] Revisione complessiva dell'esperienza mobile.
+- [x] Revisione complessiva dell'esperienza mobile.
 
 ### Decisioni funzionali
 
@@ -112,7 +112,7 @@ Interfaccia:
 
 ### Verifiche residue
 
-- Collaudo su smartphone dopo la pubblicazione.
+- Collaudo su smartphone dopo la pubblicazione: superato.
 - Verifica del layout delle schede delle varianti quando
   sarà disponibile una ricetta reale con tale caratteristica.
 
@@ -296,9 +296,9 @@ Ultimo aggiornamento: 27 dicembre 2026
 
 ### Pubblicazione
 
-- Ultimo deploy precedentemente verificato: 25 dicembre 2026.
-- Aggiornamento del 27 dicembre: pronto per commit e push.
-- Collaudo mobile dell'aggiornamento: da effettuare.
+- Ultimo deploy verificato: 27 dicembre 2026.
+- Aggiornamento del 27 dicembre: pubblicato (commit f2f4add).
+- Collaudo mobile dell'aggiornamento: 8 verifiche superate.
 
 ### Avvisi tecnici non bloccanti
 
@@ -336,7 +336,9 @@ Ultimo aggiornamento: 27 dicembre 2026
 - Aggiunte tre nuove attività funzionali al backlog:
   visualizzazione dei tag nascosti, espansione automatica
   dei campi testuali e ridenominazione della categoria Pane.
-- Aggiornamento pronto per la pubblicazione.
+- Pubblicazione su Vercel completata.
+- Superate tutte le otto verifiche su smartphone.
+- Completata la fase B della roadmap.
 
 ### 25 dicembre 2026
 
