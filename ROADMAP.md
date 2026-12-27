@@ -216,10 +216,22 @@ Attività non incluse nel conteggio della roadmap.
 
 ### Ottimizzazione e affidabilità
 
+- [x] Correggere la gestione dello scroll tra elenco,
+  dettaglio, creazione e modifica delle ricette.
+- [x] Ridurre le richieste di URL firmati delle fotografie.
+- [x] Assegnare priorità alla fotografia della hero.
+- [x] Stabilizzare lo spazio della fotografia durante
+  il caricamento.
 - [ ] Ottimizzazione del bundle JavaScript.
-- [ ] Ottimizzazione degli asset grafici più pesanti.
-- [ ] Ridurre le richieste di URL firmati delle fotografie.
+- [ ] Ottimizzazione degli asset grafici più pesanti:
+  - paper-texture.png: 2,91 MB.
+  - eliora-gesture-apricot.svg: 2,99 MB.
+  - eliora-logo-primary.svg: 1,01 MB.
 - [ ] Verifica pratica dell'isolamento tra account.
+- [ ] Verifica delle richieste concorrenti degli URL firmati,
+  anche durante logout, cambio account ed eliminazione foto.
+- [ ] Verificare il comportamento delle fotografie
+  dopo la scadenza degli URL durante sessioni prolungate.
 - [ ] Verificare il layout compatto delle schede delle varianti
   quando sarà disponibile una variante reale.
 
@@ -254,6 +266,19 @@ Attività non incluse nel conteggio della roadmap.
 - Le modifiche al modello devono preservare i dati esistenti.
 - Le limitazioni grafiche delle anteprime non devono
   comportare modifiche o perdita dei dati originali.
+- Gli URL firmati delle fotografie vengono conservati
+  esclusivamente nella memoria dell'applicazione.
+- Gli URL con durata standard di 60 minuti vengono
+  riutilizzati per un massimo di 55 minuti.
+- La cache viene svuotata al logout e al cambio di account.
+- Le fotografie eliminate vengono invalidate nella cache.
+- Le richieste appartenenti a un contesto di autenticazione
+  non più valido vengono scartate.
+- Gli URL delle fotografie sono associati allo storagePath,
+  evitando di mostrare immagini precedenti dopo una sostituzione.
+- Le verifiche di autenticazione e proprietà dei percorsi
+  restano obbligatorie anche in presenza della cache.
+- Le policy di sicurezza Supabase restano invariate.
 
 ---
 
@@ -269,43 +294,64 @@ Ultimo aggiornamento: 27 dicembre 2026
 | Ordinamento | 11 |
 | Filtri | 19 |
 | Normalizzazione dati Supabase | 15 |
-| Totale frontend | 119 |
+| Cache URL firmati delle fotografie | 15 |
+| Totale frontend | 134 |
 | Backend (ultima verifica precedente) | 28 |
-| Totale | 147 |
+| Totale | 162 |
 
 ### Verifiche automatiche
 
-- Suite frontend: 119 test superati, 0 falliti.
+- Suite frontend: 134 test superati, 0 falliti.
 - Suite backend: 28 test superati nell'ultima verifica precedente.
 - Build di produzione: superata.
-- Tempo di build: 2,17 secondi.
-- Errori TypeScript e CSS in VS Code: nessuno segnalato.
+- Tempo di build: 1,64 secondi.
+- Errori di compilazione: nessuno.
+- Tempo di esecuzione dei test frontend: 915 ms.
 
 ### Verifiche funzionali
 
 - Persistenza della data di creazione: verificata.
 - Ricerca, filtri e ordinamento: verificati.
-- Compattazione delle schede: verificata in ambiente locale.
+- Compattazione delle schede: verificata.
 - Schede con e senza fotografia: verificate.
 - Titoli brevi e lunghi: verificati.
 - Limitazione dei tag visibili: verificata.
 - Ricordi brevi e lunghi: verificati.
 - Visualizzazione integrale dei ricordi nel dettaglio: verificata.
 - Ricerca e filtri sui tag non visualizzati: verificati.
+- Apertura del dettaglio dall'inizio della pagina: verificata.
+- Ripristino dello scroll dell'elenco: verificato.
+- Stabilità dello scroll durante il ridimensionamento
+  delle quantità: verificata.
+- Apertura dei moduli di creazione e modifica dall'alto:
+  verificata.
+- Stabilità grafica della hero: verificata.
+- Caricamento delle fotografie: verificato.
+- Assenza di nuove richieste di URL firmati durante
+  ricerca, filtri, ordinamento e navigazione con cache valida:
+  verificata tramite Network.
+- Isolamento della cache tra utenti: test unitari superati.
+- Isolamento reale tra account: verifica futura.
+- Richieste concorrenti: verifica futura.
 - Layout delle varianti: verifica futura.
 
 ### Pubblicazione
 
 - Ultimo deploy verificato: 27 dicembre 2026.
-- Aggiornamento del 27 dicembre: pubblicato (commit f2f4add).
-- Collaudo mobile dell'aggiornamento: 8 verifiche superate.
+- Compattazione schede e normalizzazione: commit f2f4add.
+- Correzione scroll e ottimizzazione fotografie: commit 0d1f036.
+- Collaudo mobile del primo aggiornamento: 8/8 verifiche superate.
+- Collaudo mobile del secondo aggiornamento: 8/8 verifiche superate.
 
 ### Avvisi tecnici non bloccanti
 
-- Bundle JavaScript principale: 551,91 kB dopo minificazione.
+- Bundle JavaScript principale: 553,43 kB dopo minificazione,
+  156,98 kB con compressione gzip.
 - Avviso Vite relativo alla dimensione dei chunk.
 - Avvisi Git relativi alla conversione LF/CRLF.
-- Ottimizzazione del bundle e degli asset già prevista nel backlog.
+- Segnalazioni dell'editor TypeScript relative all'ambiente
+  Deno nel nuovo file di test; esecuzione Deno riuscita.
+- Ottimizzazione del bundle e degli asset prevista nel backlog.
 
 ---
 
@@ -339,6 +385,29 @@ Ultimo aggiornamento: 27 dicembre 2026
 - Pubblicazione su Vercel completata.
 - Superate tutte le otto verifiche su smartphone.
 - Completata la fase B della roadmap.
+- Corretta la gestione dello scroll nella navigazione
+  tra elenco, dettaglio, creazione e modifica delle ricette.
+- Introdotto il componente RecipeScrollManager.
+- Analizzate le richieste di rete delle fotografie.
+- Introdotta una cache in memoria degli URL firmati.
+- Mantenute le verifiche di autenticazione e proprietà.
+- Introdotta l'invalidazione della cache al logout,
+  al cambio di account e all'eliminazione delle fotografie.
+- Introdotto un identificatore progressivo del contesto
+  di autenticazione per scartare le risposte tardive.
+- Reso il caricamento degli URL indipendente da ricerca,
+  filtri e ordinamento.
+- Associati gli URL ai percorsi effettivi delle fotografie.
+- Assegnata priorità elevata alla fotografia della hero.
+- Riservato lo spazio della fotografia durante il caricamento.
+- Aggiunti 15 test automatici per la cache.
+- Suite frontend complessiva: 134 test superati, 0 falliti.
+- Build di produzione completata in 1,64 secondi.
+- Verificata la riduzione delle richieste di URL firmati.
+- Pubblicato il commit 0d1f036.
+- Superate tutte le otto verifiche finali su smartphone.
+- Identificati tre asset grafici prioritari da ottimizzare.
+- Avanzamento della roadmap confermato al 48,4%.
 
 ### 25 dicembre 2026
 
