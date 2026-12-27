@@ -74,6 +74,13 @@
   object-fit: cover;
 }
 
+.recipe-hero__photo-placeholder {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 1px;
+  background: rgba(70, 57, 40, 0.045);
+}
+
 .recipe-hero__photo + .recipe-hero__memory {
   margin-top: 0.9rem;
 }

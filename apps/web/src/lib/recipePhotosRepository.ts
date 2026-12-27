@@ -1,6 +1,13 @@
 import type { Recipe, RecipePhoto } from "../domain/Recipe";
 import { supabase } from "./supabase";
 import { loadRecipeFromSupabase } from "./recipesRepository";
+import {
+  getCachedRecipePhotoUrl,
+  cacheRecipePhotoUrl,
+  invalidateRecipePhotoUrls,
+  getRecipePhotoCacheGeneration,
+  isRecipePhotoCacheContextCurrent,
+} from "./recipePhotoUrlCache";
 
 export const RECIPE_PHOTOS_BUCKET = "recipe-photos";
 export const RECIPE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
@@ -221,6 +228,8 @@ export async function removeRecipePhotos(
   if (error) {
     throw error;
   }
+
+  invalidateRecipePhotoUrls(userId, uniquePaths);
 }
 
 export function getRecipePhotoStoragePaths(
@@ -257,24 +266,62 @@ export async function createRecipePhotoSignedUrls(
     throw new Error("Signed URL expiry must be a positive integer");
   }
 
-  const userId = await getAuthenticatedUserId();
-  assertPathsBelongToUser(uniquePaths, userId);
+  const generation = getRecipePhotoCacheGeneration();
 
-  const { data, error } = await supabase.storage
-    .from(RECIPE_PHOTOS_BUCKET)
-    .createSignedUrls(uniquePaths, expiresIn);
+const userId = await getAuthenticatedUserId();
+assertPathsBelongToUser(uniquePaths, userId);
 
-  if (error) {
-    throw error;
+if (!isRecipePhotoCacheContextCurrent(userId, generation)) {
+  throw new Error(
+    "Authentication context changed while loading recipe photos",
+  );
+}
+
+  const signedUrls: Record<string, string> = {};
+  const missingPaths: string[] = [];
+
+  const useCache =
+    expiresIn === RECIPE_PHOTO_SIGNED_URL_TTL_SECONDS;
+
+  for (const storagePath of uniquePaths) {
+    const cachedUrl = useCache
+      ? getCachedRecipePhotoUrl(userId, storagePath)
+      : undefined;
+
+    if (cachedUrl) {
+      signedUrls[storagePath] = cachedUrl;
+    } else {
+      missingPaths.push(storagePath);
+    }
   }
 
-  if (data.length !== uniquePaths.length) {
+  if (missingPaths.length === 0) {
+    return signedUrls;
+  }
+
+  const requestedAt = Date.now();
+
+  const { data, error } = await supabase.storage
+  .from(RECIPE_PHOTOS_BUCKET)
+  .createSignedUrls(missingPaths, expiresIn);
+
+if (!isRecipePhotoCacheContextCurrent(userId, generation)) {
+  throw new Error(
+    "Authentication context changed while loading recipe photos",
+  );
+}
+
+if (error) {
+  throw error;
+}
+
+  if (data.length !== missingPaths.length) {
     throw new Error(
-      `Failed to create recipe photo signed URLs: expected ${uniquePaths.length} results, received ${data.length}`,
+      `Failed to create recipe photo signed URLs: expected ${missingPaths.length} results, received ${data.length}`,
     );
   }
 
-  const signedUrls: Record<string, string> = {};
+  const receivedUrls: Record<string, string> = {};
 
   data.forEach((result, index) => {
     if (
@@ -282,16 +329,40 @@ export async function createRecipePhotoSignedUrls(
       result.path === null ||
       result.signedUrl === null
     ) {
-      const storagePath = result.path ?? uniquePaths[index] ?? "unknown";
-      const reason = result.error ?? "missing path or signed URL";
+      const storagePath =
+        result.path ?? missingPaths[index] ?? "unknown";
+
+      const reason =
+        result.error ?? "missing path or signed URL";
 
       throw new Error(
         `Failed to create signed URL for recipe photo "${storagePath}" at batch index ${index}: ${reason}`,
       );
     }
 
-    signedUrls[result.path] = result.signedUrl;
+    if (
+      !missingPaths.includes(result.path) ||
+      Object.hasOwn(receivedUrls, result.path)
+    ) {
+      throw new Error("Unexpected signed URL result path");
+    }
+
+    receivedUrls[result.path] = result.signedUrl;
   });
+
+  for (const [storagePath, url] of Object.entries(receivedUrls)) {
+    signedUrls[storagePath] = url;
+
+    if (useCache) {
+      cacheRecipePhotoUrl(
+        userId,
+        storagePath,
+        url,
+        expiresIn,
+        requestedAt,
+      );
+    }
+  }
 
   return signedUrls;
 }

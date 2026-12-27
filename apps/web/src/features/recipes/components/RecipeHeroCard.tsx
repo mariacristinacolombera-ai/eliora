@@ -7,7 +7,8 @@ type RecipeHeroCardProps = {
   title: string;
   preparedAt: Date;
   memory?: string;
-  preparationImageUrl?: string;
+hasPreparationPhoto: boolean;
+preparationImageUrl?: string;
   onRemember: (memory: string) => void;
 };
 
@@ -16,7 +17,8 @@ export default function RecipeHeroCard({
   title,
   preparedAt,
   memory,
-  preparationImageUrl,
+hasPreparationPhoto,
+preparationImageUrl,
   onRemember,
 }: RecipeHeroCardProps) {
   const [showRemember, setShowRemember] = useState(false);
@@ -37,7 +39,7 @@ const [newMemory, setNewMemory] = useState(memory ?? "");
   return (
     <article
       className={`recipe-hero surface-paper-soft${
-        displayedImageUrl ? " recipe-hero--with-photo" : ""
+        hasPreparationPhoto ? " recipe-hero--with-photo" : ""
       }`}
     >
       <div className="recipe-hero__content">
@@ -49,15 +51,24 @@ const [newMemory, setNewMemory] = useState(memory ?? "");
         Preparata il {formattedDate}
       </p>
 
-      {displayedImageUrl && (
-        <figure className="recipe-hero__photo">
-          <img
-            src={displayedImageUrl}
-            alt={`Foto dell’ultima preparazione di ${title}`}
-            onError={() => setFailedImageUrl(displayedImageUrl)}
-          />
-        </figure>
-      )}
+      {hasPreparationPhoto && (
+  <figure className="recipe-hero__photo">
+    {displayedImageUrl ? (
+      <img
+        src={displayedImageUrl}
+        alt={`Foto dell’ultima preparazione di ${title}`}
+        loading="eager"
+        fetchPriority="high"
+        onError={() => setFailedImageUrl(displayedImageUrl)}
+      />
+    ) : (
+      <div
+        className="recipe-hero__photo-placeholder"
+        aria-hidden="true"
+      />
+    )}
+  </figure>
+)}
 
       {memory && (
   <p className="recipe-hero__memory">

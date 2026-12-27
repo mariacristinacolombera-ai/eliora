@@ -1,4 +1,5 @@
 import { supabase } from "./lib/supabase";
+import { setRecipePhotoCacheUser } from "./lib/recipePhotoUrlCache";
 import {
   deleteRecipeFromSupabase,
   loadRecipeFromSupabase,
@@ -8,6 +9,7 @@ import {
 import Login from "./pages/Login";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Route, Routes } from "react-router-dom";
+import RecipeScrollManager from "./features/recipes/components/RecipeScrollManager";
 
 import Home from "./pages/Home";
 import Recipes from "./pages/Recipes";
@@ -93,8 +95,11 @@ export default function App() {
     } = await supabase.auth.getSession();
 
     if (disposed || receivedAuthEvent) return;
-    setIsAuthenticated(Boolean(session));
-    setProjectsUserId(session?.user.id ?? null);
+
+setRecipePhotoCacheUser(session?.user.id ?? null);
+
+setIsAuthenticated(Boolean(session));
+setProjectsUserId(session?.user.id ?? null);
   }
 
   checkSession();
@@ -104,9 +109,12 @@ export default function App() {
   } = supabase.auth.onAuthStateChange(
     (_event, session) => {
       if (disposed) return;
-      receivedAuthEvent = true;
-      setIsAuthenticated(Boolean(session));
-      setProjectsUserId(session?.user.id ?? null);
+receivedAuthEvent = true;
+
+setRecipePhotoCacheUser(session?.user.id ?? null);
+
+setIsAuthenticated(Boolean(session));
+setProjectsUserId(session?.user.id ?? null);
     },
   );
 
@@ -316,8 +324,10 @@ if (!isAuthenticated) {
   );
 }
 
-  return (
-     <Routes>
+    return (
+    <>
+      <RecipeScrollManager />
+      <Routes>
       {([ ["/projects", "list"], ["/projects/new", "new"], ["/projects/:id", "detail"], ["/projects/:id/edit", "edit"] ] as const).map(([path, mode]) => (
         <Route key={path} path={path} element={<ProjectsShell key={`${projectScope}:${mode}`} mode={mode} projects={projects} loadState={projectsLoadState} onCreate={addProject} onUpdate={updateProjectDetails} onCounterChange={changeProjectCounter} onPageChange={changeProjectPage} onAttachPdf={attachPdf} onRemovePdf={removePdf} onDeleteProject={removeProject} onRetry={() => void reloadProjects()} />} />
       ))}
@@ -379,7 +389,7 @@ if (!isAuthenticated) {
 />
   }
 />
-    </Routes>
-    
-);
-  }
+          </Routes>
+    </>
+  );
+}

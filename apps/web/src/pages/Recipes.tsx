@@ -61,12 +61,9 @@ const [showImportForm, setShowImportForm] = useState(false);
 const [importUrl, setImportUrl] = useState("");
 const [isImporting, setIsImporting] = useState(false);
 const [importError, setImportError] = useState<string>();
-const [coverUrlsByRecipeId, setCoverUrlsByRecipeId] = useState<
+const [photoUrlsByPath, setPhotoUrlsByPath] = useState<
   Record<string, string>
 >({});
-const [heroPreparationImageUrl, setHeroPreparationImageUrl] = useState<
-  string
->();
 
 async function handleImportRecipe() {
   const url = importUrl.trim();
@@ -130,9 +127,9 @@ const latestPreparationPhoto =
       )
     : undefined;
 
-const visibleCoverPhotos = useMemo(
+const recipeCoverPhotos = useMemo(
   () =>
-    filteredRecipes.flatMap((recipe) => {
+    recipes.flatMap((recipe) => {
       if (!recipe.coverPhotoId) {
         return [];
       }
@@ -141,60 +138,54 @@ const visibleCoverPhotos = useMemo(
         (photo) => photo.id === recipe.coverPhotoId,
       );
 
-      return coverPhoto ? [{ recipeId: recipe.id, photo: coverPhoto }] : [];
+      return coverPhoto
+        ? [{ recipeId: recipe.id, photo: coverPhoto }]
+        : [];
     }),
-  [filteredRecipes],
+  [recipes],
 );
 
 useEffect(() => {
   let isCurrent = true;
 
-  setCoverUrlsByRecipeId({});
-  setHeroPreparationImageUrl(undefined);
+  const storagePaths = [
+    ...new Set([
+      ...recipeCoverPhotos.map(({ photo }) => photo.storagePath),
+      ...(latestPreparationPhoto
+        ? [latestPreparationPhoto.storagePath]
+        : []),
+    ]),
+  ];
 
-  if (visibleCoverPhotos.length === 0 && !latestPreparationPhoto) {
-    return () => {
-      isCurrent = false;
-    };
+  setPhotoUrlsByPath((current) =>
+    Object.fromEntries(
+      storagePaths.flatMap((storagePath) => {
+        const url = current[storagePath];
+        return url ? [[storagePath, url]] : [];
+      }),
+    ),
+  );
+
+  if (storagePaths.length === 0) {
+    return;
   }
 
-  createRecipePhotoSignedUrls(
-    [
-      ...new Set([
-        ...visibleCoverPhotos.map(({ photo }) => photo.storagePath),
-        ...(latestPreparationPhoto
-          ? [latestPreparationPhoto.storagePath]
-          : []),
-      ]),
-    ],
-  )
+  createRecipePhotoSignedUrls(storagePaths)
     .then((signedUrls) => {
       if (!isCurrent) {
         return;
       }
 
-      setCoverUrlsByRecipeId(
-        Object.fromEntries(
-          visibleCoverPhotos.flatMap(({ recipeId, photo }) => {
-            const url = signedUrls[photo.storagePath];
-            return url ? [[recipeId, url]] : [];
-          }),
-        ),
-      );
-      setHeroPreparationImageUrl(
-        latestPreparationPhoto
-          ? signedUrls[latestPreparationPhoto.storagePath]
-          : undefined,
-      );
+      setPhotoUrlsByPath(signedUrls);
     })
     .catch((error: unknown) => {
-      console.error("Failed to load recipe card cover photos", error);
+      console.error("Failed to load recipe photos", error);
     });
 
   return () => {
     isCurrent = false;
   };
-}, [latestPreparationPhoto, visibleCoverPhotos]);
+}, [latestPreparationPhoto, recipeCoverPhotos]);
 
   useEffect(() => {
   if (!createdRecipeId) {
@@ -296,7 +287,12 @@ const cleanNavigationTimer = setTimeout(() => {
     memory={
       latestPreparation.memory
     }
-    preparationImageUrl={heroPreparationImageUrl}
+    hasPreparationPhoto={Boolean(latestPreparationPhoto)}
+    preparationImageUrl={
+  latestPreparationPhoto
+    ? photoUrlsByPath[latestPreparationPhoto.storagePath]
+    : undefined
+}
     onRemember={(memory) => {
       const updatedRecipe = {
         ...latestPreparedRecipe,
@@ -523,7 +519,13 @@ const cleanNavigationTimer = setTimeout(() => {
   recipe={recipe}
   recipes={recipes}
   isNew={recipe.id === recentlyCreatedId}
-  coverImageUrl={coverUrlsByRecipeId[recipe.id]}
+  coverImageUrl={
+  photoUrlsByPath[
+    recipeCoverPhotos.find(
+      ({ recipeId }) => recipeId === recipe.id,
+    )?.photo.storagePath ?? ""
+  ]
+}
 />
 ))}
       </section>
