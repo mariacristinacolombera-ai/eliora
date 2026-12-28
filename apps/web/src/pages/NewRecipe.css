@@ -928,6 +928,9 @@
 .new-recipe-page__original-caption-trigger {
   position: fixed;
   right: 1rem;
+  left: auto;
+width: auto;
+max-width: calc(100% - 2rem);
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   z-index: 20;
   display: inline-flex;
