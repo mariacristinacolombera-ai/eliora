@@ -103,3 +103,42 @@ Deno.test("searchRecipes - Non modifica le ricette originali", () => {
 
   assertEquals(JSON.stringify(recipes), original);
 });
+
+const breadRecipe: Recipe = {
+  id: "bread",
+  title: "Focaccia",
+  category: "pane",
+  tags: [],
+  status: "saved",
+  ingredients: [],
+  steps: [],
+  preparations: [],
+};
+
+const categorySearchQueries = [
+  "pane",
+  "lievitati",
+  "pane e lievitati",
+  "focaccia lievitati",
+  "LIEVITATI",
+];
+
+for (const query of categorySearchQueries) {
+  Deno.test(`Ricerca categoria rinominata - ${query}`, () => {
+    const result = searchRecipes(
+      [...recipes, breadRecipe],
+      query,
+    );
+
+    assertEquals(
+      result.map((recipe) => recipe.id),
+      ["bread"],
+    );
+  });
+}
+
+Deno.test("La ricerca non modifica la categoria persistente", () => {
+  searchRecipes([breadRecipe], "lievitati");
+
+  assertEquals(breadRecipe.category, "pane");
+});

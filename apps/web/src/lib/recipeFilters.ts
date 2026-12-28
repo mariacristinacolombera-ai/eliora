@@ -1,4 +1,5 @@
 import type { Recipe, RecipeStatus } from "../domain/Recipe";
+import { getRecipeCategoryLabel } from "../domain/recipeCategories";
 
 export type RecipeFilters = {
   categories: string[];
@@ -47,10 +48,15 @@ export function getRecipeFilterOptions(recipes: Recipe[]) {
   const compareLabels = (a: string, b: string) =>
     a.localeCompare(b, "it", { sensitivity: "base" });
 
-  return {
-    categories: categories.sort(compareLabels),
-    tags: tags.sort(compareLabels),
-  };
+ return {
+  categories: categories.sort((a, b) =>
+    compareLabels(
+      getRecipeCategoryLabel(a),
+      getRecipeCategoryLabel(b),
+    ),
+  ),
+  tags: tags.sort(compareLabels),
+};
 }
 
 export function countActiveRecipeFilters(

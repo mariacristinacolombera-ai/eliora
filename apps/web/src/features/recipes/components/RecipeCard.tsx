@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./RecipeCard.css";
 import { getLatestPreparation } from "../../../lib/recipePreparations";
+import { getRecipeCategoryLabel } from "../../../domain/recipeCategories";
 
 type RecipeCardProps = {
   recipe: Recipe;
@@ -70,7 +71,7 @@ const hiddenTagCount = recipe.tags.length - visibleTags.length;
       <div className="recipe-card__tags">
 
         <span className="recipe-card__category eliora-tag eliora-tag--category">
-  {recipe.category}
+  {getRecipeCategoryLabel(recipe.category)}
 </span>
 
         {visibleTags.map((tag) => (

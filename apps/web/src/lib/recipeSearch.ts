@@ -1,4 +1,5 @@
 import type { Recipe } from "../domain/Recipe";
+import { getRecipeCategoryLabel } from "../domain/recipeCategories";
 
 function normalizeSearchText(value: string): string {
   return value
@@ -22,13 +23,14 @@ export function searchRecipes(
 
   return recipes.filter((recipe) => {
     const searchableFields = [
-      recipe.title,
-      recipe.category,
-      ...recipe.tags,
-      ...recipe.ingredients.map(
-        (ingredient) => ingredient.name,
-      ),
-    ].map(normalizeSearchText);
+  recipe.title,
+  recipe.category,
+  getRecipeCategoryLabel(recipe.category),
+  ...recipe.tags,
+  ...recipe.ingredients.map(
+    (ingredient) => ingredient.name,
+  ),
+].map(normalizeSearchText);
 
     return terms.every((term) =>
       searchableFields.some((field) =>

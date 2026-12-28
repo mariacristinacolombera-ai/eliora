@@ -34,16 +34,8 @@ import { validateRecipeForm } from "../lib/recipeFormValidation";
 import RecipeOriginalCaptionPanel from "../features/recipes/components/RecipeOriginalCaptionPanel";
 
 import type { RecipeImportDraft } from "../domain/RecipeImport";
+import { recipeCategories } from "../domain/recipeCategories";
 
-const recipeCategories = [
-  { id: "primo", label: "Primo", icon: "🍝" },
-  { id: "secondo", label: "Secondo", icon: "🍽️" },
-  { id: "contorno", label: "Contorno", icon: "🥕" },
-  { id: "dolce", label: "Dolce", icon: "🍰" },
-  { id: "colazione", label: "Colazione", icon: "☕" },
-  { id: "merenda", label: "Merenda", icon: "🍪" },
-  { id: "pane", label: "Pane", icon: "🍞" },
-];
 
 function formatDateInputValue(date: Date): string {
   const year = date.getFullYear();

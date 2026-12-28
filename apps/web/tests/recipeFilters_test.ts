@@ -235,3 +235,62 @@ Deno.test("Integrazione di ricerca, filtri e ordinamento", () => {
 
   assertEquals(ids(sorted), ["5", "1"]);
 });
+
+const breadRecipe: Recipe = {
+  id: "bread",
+  title: "Focaccia",
+  category: "pane",
+  tags: [],
+  status: "saved",
+  ingredients: [],
+  steps: [],
+  preparations: [],
+};
+
+Deno.test("Filtro della categoria rinominata tramite ID originale", () => {
+  const filters = createEmptyRecipeFilters();
+  filters.categories = ["pane"];
+
+  assertEquals(
+    ids(filterRecipes([...recipes, breadRecipe], filters)),
+    ["bread"],
+  );
+});
+
+Deno.test("Opzioni dei filtri mantengono gli identificativi originali", () => {
+  assertEquals(
+    getRecipeFilterOptions([...recipes, breadRecipe]).categories,
+    ["Colazione", "pane", "Primo", "Secondo"],
+  );
+});
+
+Deno.test("Nessuna duplicazione del filtro pane", () => {
+  const secondBreadRecipe: Recipe = {
+    ...breadRecipe,
+    id: "bread-2",
+    title: "Pizza",
+  };
+
+  assertEquals(
+    getRecipeFilterOptions([
+      breadRecipe,
+      secondBreadRecipe,
+    ]).categories,
+    ["pane"],
+  );
+});
+
+Deno.test("Integrazione ricerca per etichetta e filtro per ID", () => {
+  const filters = createEmptyRecipeFilters();
+  filters.categories = ["pane"];
+
+  const searched = searchRecipes(
+    [...recipes, breadRecipe],
+    "lievitati",
+  );
+
+  assertEquals(
+    ids(filterRecipes(searched, filters)),
+    ["bread"],
+  );
+});

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { RecipeFilters } from "../../../lib/recipeFilters";
 import { createEmptyRecipeFilters } from "../../../lib/recipeFilters";
 import "./RecipeFiltersPanel.css";
+import { getRecipeCategoryLabel } from "../../../domain/recipeCategories";
 
 type RecipeFiltersPanelProps = {
   open: boolean;
@@ -86,18 +87,18 @@ export default function RecipeFiltersPanel({
               <legend>Categoria</legend>
 
               <div className="recipe-filters__chips">
-                {categories.map((category) => (
-                  <button
-                    key={category}
-                    type="button"
-                    className="recipe-filters__chip"
-                    aria-pressed={filters.categories.includes(category)}
-                    onClick={() => toggleCategory(category)}
-                  >
-                    {category}
-                  </button>
-                ))}
-              </div>
+  {categories.map((category) => (
+    <button
+      key={category}
+      type="button"
+      className="recipe-filters__chip"
+      aria-pressed={filters.categories.includes(category)}
+      onClick={() => toggleCategory(category)}
+    >
+      {getRecipeCategoryLabel(category)}
+    </button>
+  ))}
+</div>
             </fieldset>
           )}
 

@@ -28,6 +28,7 @@ import {
   getLatestPreparation,
   getPreparationsByRecency,
 } from "../lib/recipePreparations";
+import { getRecipeCategoryLabel } from "../domain/recipeCategories";
 
 function isSafeWebUrl(value: string): boolean {
   try {
@@ -768,7 +769,7 @@ function resetScaling() {
         // Il filtro per categoria lo collegheremo dopo.
       }}
     >
-      {recipe.category}
+      {getRecipeCategoryLabel(recipe.category)}
     </button>
 
     {recipe.tags.map((tag) => (
