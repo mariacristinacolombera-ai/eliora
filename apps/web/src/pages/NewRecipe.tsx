@@ -8,9 +8,10 @@ import {
   ArrowLeft,
   Plus,
   X,
+  FileText,
 } from "lucide-react";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./NewRecipe.css";
 import type {
   Ingredient,
@@ -28,6 +29,9 @@ import {
 } from "../lib/recipePhotosRepository";
 
 import { recipeImportDraftToFormValues } from "../lib/recipeImport";
+
+import { validateRecipeForm } from "../lib/recipeFormValidation";
+import RecipeOriginalCaptionPanel from "../features/recipes/components/RecipeOriginalCaptionPanel";
 
 import type { RecipeImportDraft } from "../domain/RecipeImport";
 
@@ -137,6 +141,7 @@ const suggestedTags = existingTags
   const [memory, setMemory] = useState("");
 
   const [instagramImportReviewed, setInstagramImportReviewed] = useState(false);
+  const [showOriginalCaption, setShowOriginalCaption] = useState(false);
 
  const [ingredients, setIngredients] = useState<Ingredient[]>(
   baseRecipe && baseRecipe.ingredients.length > 0
@@ -237,6 +242,64 @@ const [sourceUrl, setSourceUrl] = useState(
 );
 
   const [isLeaving, setIsLeaving] = useState(false);
+    const [validationAttempted, setValidationAttempted] = useState(false);
+    const [validationFocusRequest, setValidationFocusRequest] = useState<{
+  field: "title" | "category" | "instagramReview" | "firstPreparationDate";
+} | null>(null);
+
+const validationErrors = validateRecipeForm({
+  title,
+  category,
+  requiresInstagramReview: Boolean(importDraft?.originalCaption),
+  instagramImportReviewed,
+  isEditing,
+  status,
+  firstPreparationDate,
+});
+
+const visibleValidationErrors = validationAttempted
+  ? validationErrors
+  : [];
+
+function getFieldError(
+  field: (typeof validationErrors)[number]["field"],
+) {
+  return visibleValidationErrors.find(
+    (error) => error.field === field,
+  )?.message;
+}
+
+useEffect(() => {
+  if (!validationFocusRequest) {
+    return;
+  }
+
+  const fieldSelectors = {
+    title: "#recipe-title",
+    category: "#recipe-category button",
+    instagramReview: "#recipe-instagram-review",
+    firstPreparationDate: "#first-preparation-date",
+  };
+
+  const element = document.querySelector<HTMLElement>(
+    fieldSelectors[validationFocusRequest.field],
+  );
+
+  if (element) {
+    element.focus({ preventScroll: true });
+
+    element.scrollIntoView({
+      behavior: window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches
+        ? "instant"
+        : "smooth",
+      block: "center",
+    });
+  }
+
+  setValidationFocusRequest(null);
+}, [validationFocusRequest]);
 
    function addIngredient() {
   const newIngredient: Ingredient = {
@@ -347,18 +410,20 @@ function removeTag(tagToRemove: string) {
 }
 
   async function handleSave() {
-  if (
-    !title.trim() ||
-    !category ||
-    (importDraft?.originalCaption && !instagramImportReviewed) ||
-    (!isEditing && status === "tried" && !firstPreparationDate) ||
-    isLeaving ||
-    isSubmitting
-  ) {
+  if (isLeaving || isSubmitting) {
     return;
   }
 
   setSaveError(undefined);
+  setValidationAttempted(true);
+
+  if (validationErrors.length > 0) {
+  setValidationFocusRequest({
+    field: validationErrors[0].field,
+  });
+
+  return;
+}
 
   const normalizedYieldQuantity = yieldQuantity.trim();
   const normalizedYieldUnit = yieldUnit.trim();
@@ -642,6 +707,10 @@ setTimeout(() => {
     <main
   className={`new-recipe-page surface-paper ${
     isLeaving ? "new-recipe-page--leaving" : ""
+  } ${
+    importDraft?.originalCaption
+      ? "new-recipe-page--with-original-caption"
+      : ""
   }`}
 >
       <header className="new-recipe-page__header">
@@ -673,6 +742,9 @@ setTimeout(() => {
 </p>
       </header>
 
+      <p className="new-recipe-page__required-note">
+  I campi contrassegnati con * sono obbligatori.
+</p>
             {importDraft?.originalCaption && (
         <section
           aria-label="Revisione importazione Instagram"
@@ -703,42 +775,84 @@ setTimeout(() => {
           </details>
           <label style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
   <input
-    type="checkbox"
-    checked={instagramImportReviewed}
-    onChange={(event) =>
-      setInstagramImportReviewed(event.target.checked)
-    }
-  />
+  id="recipe-instagram-review"
+  type="checkbox"
+  required
+  aria-invalid={Boolean(getFieldError("instagramReview"))}
+  aria-describedby={
+    getFieldError("instagramReview")
+      ? "recipe-instagram-review-error"
+      : undefined
+  }
+  checked={instagramImportReviewed}
+  onChange={(event) =>
+    setInstagramImportReviewed(event.target.checked)
+  }
+/>
   <span>
     Ho confrontato ingredienti e procedimento con la didascalia
     originale e verificato eventuali dati mancanti.
   </span>
 </label>
+
+{getFieldError("instagramReview") && (
+  <p
+    id="recipe-instagram-review-error"
+    className="new-recipe-page__field-error"
+  >
+    {getFieldError("instagramReview")}
+  </p>
+)}
         </section>
       )}
 
       <div className="new-recipe-page__field">
-        <label
-          className="new-recipe-page__label"
-          htmlFor="recipe-title"
-        >
-          Nome
-        </label>
+  <label
+    className="new-recipe-page__label"
+    htmlFor="recipe-title"
+  >
+    Nome *
+  </label>
 
-        <input
-          id="recipe-title"
-          className="new-recipe-page__input"
-          type="text"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Es. Focaccia alle zucchine"
-        />
-      </div>
+  <input
+    id="recipe-title"
+    className="new-recipe-page__input"
+    type="text"
+    required
+    aria-invalid={Boolean(getFieldError("title"))}
+    aria-describedby={
+      getFieldError("title")
+        ? "recipe-title-error"
+        : undefined
+    }
+    value={title}
+    onChange={(event) => setTitle(event.target.value)}
+    placeholder="Es. Focaccia alle zucchine"
+  />
 
-      <fieldset className="new-recipe-page__categories">
-        <legend className="new-recipe-page__label">
-          Categoria
-        </legend>
+  {getFieldError("title") && (
+    <p
+      id="recipe-title-error"
+      className="new-recipe-page__field-error"
+    >
+      {getFieldError("title")}
+    </p>
+  )}
+</div>
+
+      <fieldset
+  id="recipe-category"
+  className="new-recipe-page__categories"
+  aria-invalid={Boolean(getFieldError("category"))}
+  aria-describedby={
+    getFieldError("category")
+      ? "recipe-category-error"
+      : undefined
+  }
+>
+  <legend className="new-recipe-page__label">
+    Categoria *
+  </legend>
 
         <div className="new-recipe-page__category-grid">
           {recipeCategories.map((item) => (
@@ -751,6 +865,7 @@ setTimeout(() => {
                   : ""
               }`}
               onClick={() => setCategory(item.id)}
+              aria-pressed={category === item.id}
             >
               <span className="new-recipe-page__category-icon">
                 {item.icon}
@@ -760,6 +875,14 @@ setTimeout(() => {
             </button>
           ))}
         </div>
+        {getFieldError("category") && (
+  <p
+    id="recipe-category-error"
+    className="new-recipe-page__field-error"
+  >
+    {getFieldError("category")}
+  </p>
+)}
       </fieldset>
 
       <section className="new-recipe-page__tags">
@@ -886,29 +1009,44 @@ setTimeout(() => {
         className="new-recipe-page__label"
         htmlFor="first-preparation-date"
       >
-        Data della preparazione
+        Data della preparazione *
       </label>
 
       <div className="new-recipe-page__date-row">
         <input
-          id="first-preparation-date"
-          className="new-recipe-page__input"
-          type="date"
-          required
-          value={firstPreparationDate}
-          onChange={(event) => setFirstPreparationDate(event.target.value)}
-        />
+  id="first-preparation-date"
+  className="new-recipe-page__input"
+  type="date"
+  required
+  aria-invalid={Boolean(getFieldError("firstPreparationDate"))}
+  aria-describedby={
+    getFieldError("firstPreparationDate")
+      ? "first-preparation-date-error"
+      : undefined
+  }
+  value={firstPreparationDate}
+  onChange={(event) => setFirstPreparationDate(event.target.value)}
+/>
         <button
           type="button"
           className="new-recipe-page__today-button eliora-button--secondary"
           onClick={() => setFirstPreparationDate(formatDateInputValue(new Date()))}
         >
           Oggi
-        </button>
-      </div>
-    </div>
+            </button>
+  </div>
 
-    <div className="new-recipe-page__outcome">
+  {getFieldError("firstPreparationDate") && (
+    <p
+      id="first-preparation-date-error"
+      className="new-recipe-page__field-error"
+    >
+      {getFieldError("firstPreparationDate")}
+    </p>
+  )}
+</div>
+
+<div className="new-recipe-page__outcome">
       <p className="new-recipe-page__outcome-label">
         Esito della preparazione
       </p>
@@ -1449,29 +1587,52 @@ setTimeout(() => {
       <button
         className="new-recipe-page__continue eliora-button--primary"
         type="button"
-        disabled={
-  !title.trim() ||
-  !category ||
-  (Boolean(importDraft?.originalCaption) && !instagramImportReviewed) ||
-  (!isEditing && status === "tried" && !firstPreparationDate) ||
-  isLeaving ||
-  isSubmitting
-}
+        disabled={isLeaving || isSubmitting}
         onClick={handleSave}
       >
         {isSubmitting ? "Salvataggio..." : "Salva ricetta"}
       </button>
-      {importDraft?.originalCaption && !instagramImportReviewed && (
-  <p role="status" className="new-recipe-page__save-error">
-    Prima di salvare, confronta la ricetta con la didascalia Instagram
-    e seleziona la casella di conferma nel pannello in alto.
-  </p>
+      {visibleValidationErrors.length > 0 && (
+  <div
+    className="new-recipe-page__validation-summary"
+    role="alert"
+  >
+    <p>Prima di salvare, completa i campi obbligatori:</p>
+
+    <ul>
+      {visibleValidationErrors.map((error) => (
+        <li key={error.field}>{error.message}</li>
+      ))}
+    </ul>
+  </div>
 )}
       {saveError && (
         <p className="new-recipe-page__save-error" role="alert">
           {saveError}
         </p>
       )}
+      {importDraft?.originalCaption && (
+  <>
+    <button
+      type="button"
+      className="new-recipe-page__original-caption-trigger"
+      aria-haspopup="dialog"
+      aria-controls="recipe-original-caption-dialog"
+      aria-expanded={showOriginalCaption}
+      disabled={isSubmitting || isLeaving}
+      onClick={() => setShowOriginalCaption(true)}
+    >
+      <FileText size={17} strokeWidth={1.5} />
+      <span>Testo originale</span>
+    </button>
+
+    <RecipeOriginalCaptionPanel
+      open={showOriginalCaption}
+      caption={importDraft.originalCaption}
+      onClose={() => setShowOriginalCaption(false)}
+    />
+  </>
+)}
     </main>
   );
 }
