@@ -1,7 +1,7 @@
 ﻿
 # Eliora — Roadmap di sviluppo
 
-Ultimo aggiornamento: 27 dicembre 2026
+Ultimo aggiornamento: 28 dicembre 2026
 
 ## Visione
 
@@ -158,6 +158,17 @@ Interfaccia:
 - Anteprima dei ricordi limitata a due righe.
 - Ricordi completi sempre disponibili nel dettaglio.
 - Nessuna modifica al contenuto originale dei ricordi.
+Categorie:
+- Definizione centralizzata delle categorie applicative.
+- Separazione tra identificativi persistenti ed etichette.
+- Ridenominazione di Pane in Pane e lievitati.
+- Mantenimento dell'identificativo originale pane.
+- Etichette coerenti tra inserimento, modifica, schede,
+  dettaglio e pannello dei filtri.
+- Ordinamento delle categorie per etichetta visualizzata.
+- Ricerca sia per identificativo sia per etichetta.
+- Riconoscimento delle etichette indipendente dalle maiuscole.
+- Mantenimento del valore originale per categorie sconosciute.
 
 ### Verifiche residue
 
@@ -257,10 +268,10 @@ Attività non incluse nel conteggio della roadmap.
 - [ ] Visualizzare i tag nascosti premendo l'indicatore +N
   nelle schede delle ricette, mediante un piccolo pannello
   o popover dedicato.
-- [ ] Rendere automaticamente espandibili in altezza
+- [x] Rendere automaticamente espandibili in altezza
   i campi Ricordi e Note/consigli, sia in creazione
   sia in modifica, anche quando viene incollato un testo lungo.
-- [ ] Rinominare la categoria Pane in Pane e lievitati,
+- [x] Rinominare la categoria Pane in Pane e lievitati,
   preservando le associazioni delle ricette esistenti
   ed evitando la creazione di categorie duplicate.
 - [ ] Ingrandimento delle fotografie delle preparazioni.
@@ -341,36 +352,52 @@ Attività non incluse nel conteggio della roadmap.
   non viene duplicata nei dati persistenti.
 - La fonte originale rimane consultabile tramite
   il link associato alla ricetta, se ancora disponibile.
+  - Le etichette delle categorie sono indipendenti
+  dagli identificativi persistenti.
+- La ridenominazione delle categorie non richiede
+  modifiche alle ricette esistenti.
+- Ricerca e visualizzazione utilizzano le etichette,
+  mentre i filtri mantengono gli identificativi originali.
+- Le categorie sconosciute non vengono eliminate
+  o sostituite silenziosamente.
+- Eventuali identificativi storici differenti soltanto
+  per maiuscole e minuscole non vengono accorpati
+  automaticamente.
+- L'espansione dei campi testuali non modifica
+  il contenuto delle informazioni memorizzate.
+
 ---
 
 ## Stato delle verifiche
 
-Ultimo aggiornamento: 27 dicembre 2026
+Ultimo aggiornamento: 28 dicembre 2026
 
 | Area | Test superati |
 | --- | ---: |
 | Importazione frontend | 35 |
 | Ridimensionamento quantità | 18 |
-| Ricerca | 21 |
+| Ricerca | 27 |
 | Ordinamento | 11 |
-| Filtri | 19 |
+| Filtri | 23 |
 | Normalizzazione dati Supabase | 15 |
 | Cache URL firmati delle fotografie | 15 |
 | Validazione campi obbligatori | 13 |
-| Totale frontend | 147 |
+| Gestione delle categorie | 8 |
+| Totale frontend | 165 |
 | Backend (ultima verifica precedente) | 28 |
-| Totale | 175 |
+| Totale | 193 |
 
 ### Verifiche automatiche
 
-- Suite frontend: 147 test superati, 0 falliti.
+- Suite frontend: 165 test superati, 0 falliti.
 - Suite backend: 28 test superati nell'ultima verifica precedente.
-- Build di produzione dell'implementazione: superata.
-- Tempo di build dell'implementazione: 2,52 secondi.
+- Build di produzione: superata.
+- Tempo dell'ultima build: 1,57 secondi.
 - Errori di compilazione: nessuno.
-- Tempo di esecuzione dei test frontend: circa 1 secondo.
-- La correzione CSS successiva è stata verificata
-  funzionalmente senza ripetere l'intera suite automatica.
+- Tempo di esecuzione dei test frontend: 798 millisecondi.
+- Aggiunti 18 test automatici per categorie, ricerca e filtri.
+- La correzione finale dell'etichetta nel pannello dei filtri
+  è stata verificata funzionalmente e mediante build.
 
 ### Verifiche funzionali
 
@@ -409,6 +436,20 @@ Ultimo aggiornamento: 27 dicembre 2026
   dello smartphone: verificata.
 - Correzione della larghezza del pulsante flottante:
   verificata su smartphone reale.
+- Campi Ricordi e Note/consigli autoespandibili:
+  12/12 verifiche desktop superate.
+- Ridenominazione delle categorie:
+  12/12 verifiche desktop superate.
+- Espansione durante digitazione e incollaggio: verificata.
+- Riduzione dell'altezza dopo eliminazione del testo: verificata.
+- Apertura dei campi con contenuti lunghi: verificata.
+- Mantenimento degli stili tipografici: verificato.
+- Associazioni delle ricette esistenti: preservate.
+- Ricerca tramite la nuova etichetta: verificata.
+- Filtraggio tramite identificativo originale: verificato.
+- Visualizzazione coerente delle categorie: verificata.
+- Collaudo mobile delle due rifiniture:
+  14/14 verifiche superate.
 
 ### Pubblicazione
 
@@ -423,16 +464,28 @@ Ultimo aggiornamento: 27 dicembre 2026
 - Correzione estetica del pulsante flottante:
   commit 6d97329.
 - Correzione verificata dopo la pubblicazione.
+- Campi autoespandibili e centralizzazione delle categorie:
+  commit ab6b4af.
+- Collaudo mobile delle rifiniture: 14/14 verifiche superate.
+- Nessuna migrazione o modifica alle policy Supabase necessaria.
 
 ### Avvisi tecnici non bloccanti
 
-- Bundle JavaScript principale: 557,69 kB dopo minificazione,
-  158,00 kB con compressione gzip, misurati nella build
-  dell'implementazione del 28 dicembre.
+- Bundle JavaScript principale: 557,83 kB dopo minificazione,
+  158,03 kB con compressione gzip.
+- CSS principale: 71,82 kB dopo minificazione,
+  11,71 kB con compressione gzip.
 - Avviso Vite relativo alla dimensione dei chunk.
 - Avvisi Git relativi alla conversione LF/CRLF.
 - Segnalazioni dell'editor TypeScript relative all'ambiente
-  Deno nel nuovo file di test; esecuzione Deno riuscita.
+  Deno riscontrate nelle precedenti implementazioni;
+  esecuzione Deno riuscita.
+- L'espansione automatica dei campi utilizza field-sizing:
+  content, con ridimensionamento manuale nei browser
+  che non supportano tale proprietà.
+- Eventuali identificativi storici delle categorie con
+  differenze di maiuscole e minuscole rimangono distinti
+  nel sistema dei filtri.
 - Ottimizzazione del bundle e degli asset prevista nel backlog.
 
 ---
@@ -472,6 +525,29 @@ Ultimo aggiornamento: 27 dicembre 2026
 - Verificata la correzione su smartphone reale.
 - Completata la fase A della roadmap.
 - Avanzamento complessivo: 17/31 attività, pari al 54,8%.
+- Completata l'espansione automatica dei campi Ricordi
+  e Note/consigli in tutti i cinque punti di inserimento.
+- Mantenuto il ridimensionamento manuale come fallback.
+- Superate 12 verifiche funzionali dei campi autoespandibili.
+- Centralizzate le categorie nel modulo recipeCategories.
+- Rinominata la categoria Pane in Pane e lievitati.
+- Preservato l'identificativo persistente pane.
+- Uniformate le etichette nelle schermate del ricettario.
+- Estesa la ricerca alle etichette delle categorie.
+- Ordinati i filtri per etichetta visualizzata.
+- Aggiunti 8 test per la gestione delle categorie.
+- Aggiunti 6 test per la ricerca.
+- Aggiunti 4 test per i filtri.
+- Suite frontend complessiva: 165 test superati, 0 falliti.
+- Individuato e corretto un errore di visualizzazione
+  dell'etichetta nel pannello dei filtri.
+- Superate tutte le 12 verifiche funzionali delle categorie.
+- Build di produzione completata in 1,57 secondi.
+- Pubblicato il commit ab6b4af.
+- Superate tutte le 14 verifiche finali su smartphone.
+- Completate due ulteriori attività del backlog.
+- Nessuna modifica necessaria al database Supabase.
+- Avanzamento della roadmap confermato al 54,8%.
 
 ### 27 dicembre 2026
 
@@ -559,20 +635,16 @@ Ultimo aggiornamento: 27 dicembre 2026
 
 ## Prossima sessione
 
-Obiettivo: rifinitura dell'esperienza di inserimento
-e avvio della fase C.
+Obiettivo: avvio della fase C — Conservazione e rigenerazione.
 
-### Rifiniture prioritarie
+### Attività prioritarie
 
-- Espansione automatica dei campi Ricordi e Note/consigli.
-- Ridenominazione della categoria Pane in Pane e lievitati,
-  previa verifica della gestione delle categorie esistenti.
-
-### Obiettivo successivo
-
-Avviare la fase C — Conservazione e rigenerazione,
-partendo dalla definizione del modello dati e
-dell'esperienza utente.
+- Definire l'esperienza utente della conservazione.
+- Definire il modello dati delle informazioni di conservazione.
+- Analizzare l'integrazione con il modello Recipe esistente.
+- Progettare la normalizzazione dei nuovi dati facoltativi.
+- Definire le modalità di congelamento e rigenerazione.
+- Pianificare i test di compatibilità con le ricette esistenti.
 
 ### Principi da rispettare
 
@@ -581,6 +653,8 @@ dell'esperienza utente.
 - Nessun ingombro superfluo nell'interfaccia.
 - Distinzione tra congelamento da crudo e da cotto.
 - Supporto a più modalità di rigenerazione.
+- Possibilità di distinguere la rigenerazione diretta
+  da congelato da quella dopo scongelamento.
 - Nessuna perdita silenziosa di informazioni.
 - Test automatici e collaudo mobile.
 
