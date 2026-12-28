@@ -26,8 +26,8 @@ prima, durante e dopo la preparazione di una ricetta.
 
 ## Avanzamento complessivo
 
-- Attività completate: 15/31
-- Avanzamento per numero di attività: 48,4%
+- Attività completate: 17/31
+- Avanzamento per numero di attività: 54,8%
 - Inizio pianificazione: 21 dicembre 2026
 - Obiettivo indicativo: 21 marzo 2027
 
@@ -36,17 +36,19 @@ completate, non il tempo di sviluppo.
 
 | Fase | Attività completate | Avanzamento |
 | --- | ---: | ---: |
-| A — Consolidamento e usabilità | 7/9 | 77,8% |
+| A — Consolidamento e usabilità | 9/9 | 100% |
 | B — Consultazione del ricettario | 8/8 | 100% |
 | C — Conservazione e rigenerazione | 0/6 | 0% |
 | D — Preparazione guidata e notifiche | 0/8 | 0% |
-| Totale | 15/31 | 48,4% |
+| Totale | 17/31 | 54,8% |
 
 ---
 
 ## Fase A — Consolidamento e usabilità
 
-Stato: 7/9 completate
+Stato: 9/9 completate
+
+Completata il 28 dicembre 2026.
 
 - [x] Ripristino e verifica dell'ambiente applicativo.
 - [x] Importazione delle ricette da Instagram.
@@ -55,8 +57,55 @@ Stato: 7/9 completate
 - [x] Campi ingredienti e procedimento ad altezza dinamica.
 - [x] Supporto agli intervalli nelle quantità importate.
 - [x] Ridimensionamento proporzionale degli intervalli.
-- [ ] Migliorare l'accessibilità della didascalia originale.
-- [ ] Segnalare i campi obbligatori mancanti al salvataggio.
+- [x] Migliorare l'accessibilità della didascalia originale.
+- [x] Segnalare i campi obbligatori mancanti al salvataggio.
+
+### Decisioni funzionali
+
+Validazione:
+
+- Regole di validazione centralizzate in un modulo dedicato.
+- Campi obbligatori identificati mediante asterisco.
+- Pulsante di salvataggio utilizzabile anche in presenza
+  di campi obbligatori non compilati.
+- Validazione attivata al tentativo di salvataggio.
+- Messaggi di errore specifici accanto ai campi interessati.
+- Riepilogo degli errori in prossimità del salvataggio.
+- Focus e scorrimento automatico verso il primo campo
+  da correggere.
+- Rispetto delle preferenze di movimento ridotto.
+- Rimozione dinamica degli errori dopo la correzione.
+- Validazione coerente tra creazione, modifica,
+  variante e importazione.
+- Data obbligatoria per la prima preparazione,
+  quando prevista.
+- Mantenimento della revisione obbligatoria delle
+  ricette importate da Instagram.
+
+Didascalia originale:
+
+- Accesso rapido mediante pulsante flottante.
+- Pulsante disponibile esclusivamente durante
+  la compilazione di ricette importate con didascalia.
+- Pannello responsive basato su dialog nativo.
+- Testo integrale, selezionabile e copiabile.
+- Conservazione della formattazione degli a capo.
+- Scorrimento indipendente dal modulo di inserimento.
+- Mantenimento della posizione e dei dati del modulo
+  alla chiusura del pannello.
+- Mantenimento del pannello di revisione iniziale.
+- Didascalia utilizzata esclusivamente durante
+  la revisione, senza persistenza nel database.
+- Consultazione successiva della fonte tramite
+  il link originale.
+
+### Verifiche
+
+- Validazione automatica: 13/13 test superati.
+- Collaudo funzionale desktop: 38/38 verifiche superate.
+- Collaudo smartphone: 12/12 verifiche superate.
+- Correzione estetica del pulsante flottante:
+  pubblicata e verificata su smartphone.
 
 ## Fase B — Consultazione del ricettario
 
@@ -185,8 +234,13 @@ Stato: 0/8 completate
 La pianificazione è indicativa e può essere aggiornata
 in base alla complessità effettiva delle funzionalità.
 
-Al 27 dicembre 2026, lo sviluppo risulta in anticipo
-rispetto alla pianificazione originale.
+Al 28 dicembre 2026, le fasi A e B risultano completate,
+con un avanzamento complessivo del 54,8%.
+
+Lo sviluppo risulta in anticipo rispetto alla
+pianificazione originale, che prevedeva il completamento
+delle attività di validazione e rifinitura entro il
+24 gennaio 2027.
 
 L'anticipo costituisce un margine per verifiche,
 rifiniture e gestione di eventuali imprevisti,
@@ -279,7 +333,14 @@ Attività non incluse nel conteggio della roadmap.
 - Le verifiche di autenticazione e proprietà dei percorsi
   restano obbligatorie anche in presenza della cache.
 - Le policy di sicurezza Supabase restano invariate.
-
+- I campi obbligatori mancanti impediscono il salvataggio
+  e vengono segnalati esplicitamente.
+- La validazione non introduce nuovi requisiti rispetto
+  alle regole di salvataggio preesistenti.
+- La didascalia originale delle ricette importate
+  non viene duplicata nei dati persistenti.
+- La fonte originale rimane consultabile tramite
+  il link associato alla ricetta, se ancora disponibile.
 ---
 
 ## Stato delle verifiche
@@ -295,18 +356,21 @@ Ultimo aggiornamento: 27 dicembre 2026
 | Filtri | 19 |
 | Normalizzazione dati Supabase | 15 |
 | Cache URL firmati delle fotografie | 15 |
-| Totale frontend | 134 |
+| Validazione campi obbligatori | 13 |
+| Totale frontend | 147 |
 | Backend (ultima verifica precedente) | 28 |
-| Totale | 162 |
+| Totale | 175 |
 
 ### Verifiche automatiche
 
-- Suite frontend: 134 test superati, 0 falliti.
+- Suite frontend: 147 test superati, 0 falliti.
 - Suite backend: 28 test superati nell'ultima verifica precedente.
-- Build di produzione: superata.
-- Tempo di build: 1,64 secondi.
+- Build di produzione dell'implementazione: superata.
+- Tempo di build dell'implementazione: 2,52 secondi.
 - Errori di compilazione: nessuno.
-- Tempo di esecuzione dei test frontend: 915 ms.
+- Tempo di esecuzione dei test frontend: circa 1 secondo.
+- La correzione CSS successiva è stata verificata
+  funzionalmente senza ripetere l'intera suite automatica.
 
 ### Verifiche funzionali
 
@@ -334,19 +398,37 @@ Ultimo aggiornamento: 27 dicembre 2026
 - Isolamento reale tra account: verifica futura.
 - Richieste concorrenti: verifica futura.
 - Layout delle varianti: verifica futura.
+- Validazione dei campi obbligatori: 20/20 verifiche superate.
+- Accessibilità della didascalia: 12/12 verifiche superate.
+- Validazione della creazione di varianti:
+  6/6 verifiche superate.
+- Conservazione dei dati durante la consultazione
+  della didascalia: verificata.
+- Conservazione della posizione nel modulo: verificata.
+- Compatibilità del pulsante flottante con la tastiera
+  dello smartphone: verificata.
+- Correzione della larghezza del pulsante flottante:
+  verificata su smartphone reale.
 
 ### Pubblicazione
 
-- Ultimo deploy verificato: 27 dicembre 2026.
+- Ultimo deploy verificato: 28 dicembre 2026.
 - Compattazione schede e normalizzazione: commit f2f4add.
 - Correzione scroll e ottimizzazione fotografie: commit 0d1f036.
 - Collaudo mobile del primo aggiornamento: 8/8 verifiche superate.
 - Collaudo mobile del secondo aggiornamento: 8/8 verifiche superate.
+- Validazione e accesso rapido alla didascalia:
+  commit f0d2e9a.
+- Collaudo mobile: 12/12 verifiche superate.
+- Correzione estetica del pulsante flottante:
+  commit 6d97329.
+- Correzione verificata dopo la pubblicazione.
 
 ### Avvisi tecnici non bloccanti
 
-- Bundle JavaScript principale: 553,43 kB dopo minificazione,
-  156,98 kB con compressione gzip.
+- Bundle JavaScript principale: 557,69 kB dopo minificazione,
+  158,00 kB con compressione gzip, misurati nella build
+  dell'implementazione del 28 dicembre.
 - Avviso Vite relativo alla dimensione dei chunk.
 - Avvisi Git relativi alla conversione LF/CRLF.
 - Segnalazioni dell'editor TypeScript relative all'ambiente
@@ -356,6 +438,40 @@ Ultimo aggiornamento: 27 dicembre 2026
 ---
 
 ## Diario di sviluppo
+
+### 28 dicembre 2026
+
+- Centralizzate le regole di validazione dei moduli
+  di inserimento delle ricette.
+- Introdotta la segnalazione esplicita dei campi
+  obbligatori mancanti.
+- Introdotti messaggi di errore contestuali e riepilogativi.
+- Introdotti focus e scorrimento automatico verso
+  il primo campo da correggere.
+- Introdotta la rimozione dinamica degli errori.
+- Preservate le regole di salvataggio preesistenti.
+- Aggiunti 13 test automatici per la validazione.
+- Superate 20 verifiche funzionali della validazione.
+- Introdotto il componente RecipeOriginalCaptionPanel.
+- Introdotto il pulsante flottante Testo originale.
+- Resa consultabile la didascalia da qualsiasi punto
+  del modulo di inserimento.
+- Preservati posizione, contenuto e modifiche del modulo.
+- Mantenuta la revisione obbligatoria delle importazioni.
+- Esclusa la persistenza della didascalia nel database.
+- Superate 12 verifiche funzionali della didascalia.
+- Superate 6 verifiche di creazione delle varianti.
+- Suite frontend complessiva: 147 test superati, 0 falliti.
+- Build di produzione completata in 2,52 secondi.
+- Pubblicato il commit f0d2e9a.
+- Superate tutte le 12 verifiche su smartphone.
+- Individuato un problema estetico nella larghezza
+  del pulsante flottante su smartphone.
+- Corretta la larghezza mediante proprietà CSS esplicite.
+- Pubblicata la correzione con il commit 6d97329.
+- Verificata la correzione su smartphone reale.
+- Completata la fase A della roadmap.
+- Avanzamento complessivo: 17/31 attività, pari al 54,8%.
 
 ### 27 dicembre 2026
 
@@ -443,16 +559,10 @@ Ultimo aggiornamento: 27 dicembre 2026
 
 ## Prossima sessione
 
-Obiettivo: completamento della fase A e consolidamento
-dell'esperienza di inserimento delle ricette.
+Obiettivo: rifinitura dell'esperienza di inserimento
+e avvio della fase C.
 
-### Priorità
-
-- Segnalazione dei campi obbligatori mancanti al salvataggio.
-- Miglioramento dell'accessibilità della didascalia originale
-  delle ricette importate.
-
-### Rifiniture compatibili con la sessione
+### Rifiniture prioritarie
 
 - Espansione automatica dei campi Ricordi e Note/consigli.
 - Ridenominazione della categoria Pane in Pane e lievitati,
@@ -463,6 +573,16 @@ dell'esperienza di inserimento delle ricette.
 Avviare la fase C — Conservazione e rigenerazione,
 partendo dalla definizione del modello dati e
 dell'esperienza utente.
+
+### Principi da rispettare
+
+- Compatibilità con tutte le ricette esistenti.
+- Informazioni di conservazione facoltative.
+- Nessun ingombro superfluo nell'interfaccia.
+- Distinzione tra congelamento da crudo e da cotto.
+- Supporto a più modalità di rigenerazione.
+- Nessuna perdita silenziosa di informazioni.
+- Test automatici e collaudo mobile.
 
 ---
 
