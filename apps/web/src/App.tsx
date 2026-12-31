@@ -1,14 +1,19 @@
 import { supabase } from "./lib/supabase";
-import { setRecipePhotoCacheUser } from "./lib/recipePhotoUrlCache";
+import {
+  setRecipePhotoCacheUser,
+  getRecipePhotoCacheGeneration,
+  isRecipePhotoCacheContextCurrent,
+  type RecipeAuthContext,
+} from "./lib/recipePhotoUrlCache";
 import {
   deleteRecipeFromSupabase,
-  loadRecipeFromSupabase,
   loadRecipesFromSupabase,
   saveRecipeToSupabase,
+  mergeLoadedRecipes,
 } from "./lib/recipesRepository";
 import Login from "./pages/Login";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Route, Routes, useParams } from "react-router-dom";
 import RecipeScrollManager from "./features/recipes/components/RecipeScrollManager";
 
 import Home from "./pages/Home";
@@ -23,14 +28,55 @@ import { attachProjectPdf, changeProjectCounter as saveProjectCounter, changePro
 import type { Recipe } from "./domain/Recipe";
 import {
   getRecipePhotoStoragePaths,
-  removeRecipePhotos,
 } from "./lib/recipePhotosRepository";
+
+function RecipeRoute({ children }: { children: React.ReactNode }) {
+  const { recipeId } = useParams();
+  return <Fragment key={recipeId}>{children}</Fragment>;
+}
 
 export default function App() {
 
   const [isAuthenticated, setIsAuthenticated] =
   useState<boolean | null>(null);
   const [projectsUserId, setProjectsUserId] = useState<string | null>(null);
+  const [recipeSessionGeneration, setRecipeSessionGeneration] =
+  useState(0);
+  const recipeSessionRef = useRef({
+  userId: null as string | null,
+  generation: 0,
+});
+
+function syncRecipeSession(userId: string | null) {
+  if (recipeSessionRef.current.userId === userId) {
+    return;
+  }
+
+  recipeSessionRef.current = {
+    userId,
+    generation: getRecipePhotoCacheGeneration(),
+  };
+
+  setRecipeSessionGeneration(recipeSessionRef.current.generation);
+  setRecipes([]);
+  setHasLoadedRecipes(false);
+}
+
+function assertRecipeSession(
+  session: typeof recipeSessionRef.current,
+): RecipeAuthContext {
+ if (
+  !session.userId ||
+  recipeSessionRef.current !== session ||
+  session.userId !== projectsUserId ||
+  session.generation !== recipeSessionGeneration
+) {
+    throw new Error("Sessione cambiata.");
+  }
+
+  return { userId: session.userId, generation: session.generation };
+}
+
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectsLoadState, setProjectsLoadState] = useState<ProjectsLoadState>("idle");
   const [projectsLoadAttempt, setProjectsLoadAttempt] = useState(0);
@@ -97,6 +143,7 @@ export default function App() {
     if (disposed || receivedAuthEvent) return;
 
 setRecipePhotoCacheUser(session?.user.id ?? null);
+syncRecipeSession(session?.user.id ?? null);
 
 setIsAuthenticated(Boolean(session));
 setProjectsUserId(session?.user.id ?? null);
@@ -112,6 +159,7 @@ setProjectsUserId(session?.user.id ?? null);
 receivedAuthEvent = true;
 
 setRecipePhotoCacheUser(session?.user.id ?? null);
+syncRecipeSession(session?.user.id ?? null);
 
 setIsAuthenticated(Boolean(session));
 setProjectsUserId(session?.user.id ?? null);
@@ -150,166 +198,123 @@ setProjectsUserId(session?.user.id ?? null);
   const [hasLoadedRecipes, setHasLoadedRecipes] =
   useState(false);
 
+  const recipeSession = recipeSessionRef.current;
+  const photoAuthContext = useMemo(() => ({
+    userId: recipeSession.userId ?? "",
+    generation: recipeSession.generation,
+  }), [recipeSession]);
+
   useEffect(() => {
+  let cancelled = false;
+  const recipeSession = recipeSessionRef.current;
+
+  function isCurrentSession() {
+    return (
+      !cancelled &&
+      recipeSessionRef.current === recipeSession
+    );
+  }
+
   async function loadCloudRecipes() {
-    if (!isAuthenticated) {
-      return;
-    }
+    if (
+  !projectsUserId ||
+  recipeSession.userId !== projectsUserId ||
+  recipeSession.generation !== recipeSessionGeneration ||
+  !isCurrentSession()
+) {
+  return;
+}
 
     try {
-      const cloudRecipes =
-        await loadRecipesFromSupabase();
+      const cloudRecipes = await loadRecipesFromSupabase(
+        { userId: projectsUserId, generation: recipeSession.generation },
+        supabase,
+      );
 
-      setRecipes(cloudRecipes);
+      if (!isCurrentSession()) return;
+
+      setRecipes(current => mergeLoadedRecipes(current, cloudRecipes));
     } catch (error) {
+      if (!isCurrentSession()) return;
+
       console.error(
         "Errore nel caricamento delle ricette da Supabase:",
         error,
       );
     } finally {
-      setHasLoadedRecipes(true);
+      if (isCurrentSession()) {
+        setHasLoadedRecipes(true);
+      }
     }
   }
 
   loadCloudRecipes();
-}, [isAuthenticated]);
+
+  return () => {
+    cancelled = true;
+  };
+}, [projectsUserId, recipeSessionGeneration]);
 
 
-  async function addRecipe(recipe: Recipe) {
-  const createdAt = await saveRecipeToSupabase(recipe);
+  async function addRecipe(recipe: Recipe): Promise<void> {
+  const context = assertRecipeSession(recipeSession);
+  const createdAt = await saveRecipeToSupabase(recipe, context, supabase);
+
+  assertRecipeSession(recipeSession);
 
   setRecipes((currentRecipes) => [
     { ...recipe, createdAt },
-    ...currentRecipes,
+    ...currentRecipes.filter(current => current.id !== recipe.id),
   ]);
 }
 
-async function updateRecipe(updatedRecipe: Recipe) {
+async function updateRecipe(updatedRecipe: Recipe): Promise<void> {
+
   try {
-    const createdAt = await saveRecipeToSupabase(updatedRecipe);
+    const context = assertRecipeSession(recipeSession);
 
-setRecipes((currentRecipes) =>
-  currentRecipes.map((recipe) =>
-    recipe.id === updatedRecipe.id
-      ? { ...updatedRecipe, createdAt }
-      : recipe,
-  ),
-);
+    const createdAt = await saveRecipeToSupabase(updatedRecipe, context, supabase);
 
-    return true;
+    assertRecipeSession(recipeSession);
+
+    setRecipes((currentRecipes) =>
+      currentRecipes.map((recipe) =>
+        recipe.id === updatedRecipe.id
+          ? { ...updatedRecipe, createdAt }
+          : recipe,
+      ),
+    );
   } catch (error) {
     console.error(
       "Errore nell'aggiornamento della ricetta su Supabase:",
       error,
     );
 
-    return false;
+    throw error;
   }
 }
 
-async function detachRecipeVariant(variant: Recipe): Promise<boolean> {
-  const detachedVariant: Recipe = {
-    ...variant,
-    parentRecipeId: undefined,
-  };
-  let confirmedVariant: Recipe = detachedVariant;
-
-  try {
-    const createdAt = await saveRecipeToSupabase(detachedVariant);
-
-confirmedVariant = {
-  ...detachedVariant,
-  createdAt,
-};
-  } catch (error) {
-    console.error(
-      "Errore nello scollegamento della variante da Supabase:",
-      { recipeId: variant.id, error },
-    );
-
-    try {
-      const remoteResult = await loadRecipeFromSupabase(variant.id);
-
-      if (
-        remoteResult.status !== "found" ||
-        remoteResult.recipe.parentRecipeId !== undefined
-      ) {
-        return false;
-      }
-
-      confirmedVariant = remoteResult.recipe;
-    } catch (verificationError) {
-      console.error(
-        "Esito dello scollegamento variante incerto: verifica remota fallita.",
-        { recipeId: variant.id, verificationError },
-      );
-      return false;
-    }
-  }
-
-  setRecipes((currentRecipes) =>
-    currentRecipes.map((currentRecipe) =>
-      currentRecipe.id === confirmedVariant.id
-        ? confirmedVariant
-        : currentRecipe,
-    ),
-  );
-
-  return true;
+async function detachRecipeVariant(variant: Recipe): Promise<void> {
+  await updateRecipe({ ...variant, parentRecipeId: undefined });
 }
 
-async function deleteRecipe(recipe: Recipe): Promise<boolean> {
+async function deleteRecipe(recipe: Recipe): Promise<void> {
   const storagePaths = getRecipePhotoStoragePaths(recipe);
-  let databaseDeleteConfirmed = false;
-
-  try {
-    await deleteRecipeFromSupabase(recipe.id);
-    databaseDeleteConfirmed = true;
-  } catch (error) {
-    console.error(
-      "Errore nell'eliminazione della ricetta da Supabase:",
-      { recipeId: recipe.id, error },
-    );
-
-    try {
-      const remoteResult = await loadRecipeFromSupabase(recipe.id);
-      databaseDeleteConfirmed = remoteResult.status === "not_found";
-
-      if (remoteResult.status === "invalid") {
-        console.error(
-          "Cancellazione Recipe non confermata: la riga esiste con payload invalido.",
-          { recipeId: recipe.id, issues: remoteResult.issues },
-        );
-      }
-    } catch (verificationError) {
-      console.error(
-        "Esito della cancellazione Recipe incerto: verifica remota fallita; stato locale e foto conservati.",
-        { recipeId: recipe.id, storagePaths, verificationError },
-      );
-      return false;
-    }
-
-    if (!databaseDeleteConfirmed) {
-      return false;
-    }
-  }
+  const context = assertRecipeSession(recipeSession);
+  await deleteRecipeFromSupabase(recipe, context, supabase);
+  assertRecipeSession(recipeSession);
 
   setRecipes((currentRecipes) =>
     currentRecipes.filter((currentRecipe) => currentRecipe.id !== recipe.id),
   );
 
   if (storagePaths.length > 0) {
-    try {
-      await removeRecipePhotos(storagePaths);
-    } catch (cleanupError) {
-      console.error(
-        "Recipe eliminata, ma cleanup Storage fallito: possibili file orfani conservati.",
-        { recipeId: recipe.id, storagePaths, cleanupError },
-      );
-    }
-  }
+  console.info(
+    "Recipe eliminata; fotografie conservate per una futura pulizia sicura dello Storage.",
+    { recipeId: recipe.id, storagePaths },
+  );
+}
 
-  return true;
 }
 
 if (isAuthenticated === null) {
@@ -322,6 +327,23 @@ if (!isAuthenticated) {
       onLogin={() => setIsAuthenticated(true)}
     />
   );
+}
+
+if (
+  !recipeSession.userId ||
+  recipeSession.userId !== projectsUserId ||
+  recipeSession.generation !== recipeSessionGeneration
+) {
+  return null;
+}
+
+if (
+  !isRecipePhotoCacheContextCurrent(
+    photoAuthContext.userId,
+    photoAuthContext.generation,
+  )
+) {
+  return null;
 }
 
     return (
@@ -340,9 +362,11 @@ if (!isAuthenticated) {
   path="/recipes"
   element={
     <Recipes
-      recipes={recipes}
-      onUpdate={updateRecipe}
-    />
+  key={`recipes:${recipeSessionGeneration}`}
+  photoAuthContext={photoAuthContext}
+  recipes={recipes}
+  onUpdate={updateRecipe}
+/>
   }
 />
 
@@ -350,6 +374,9 @@ if (!isAuthenticated) {
   path="/recipes/new"
   element={
     <NewRecipe
+      key={`recipe-new:${recipeSessionGeneration}`}
+      photoAuthContext={photoAuthContext}
+      isLoading={!hasLoadedRecipes}
       onSave={addRecipe}
       recipes={recipes}
     />
@@ -359,34 +386,48 @@ if (!isAuthenticated) {
       <Route
   path="/recipes/:recipeId/variant"
   element={
+    <RecipeRoute>
     <NewRecipe
+      key={`recipe-variant:${recipeSessionGeneration}`}
+      photoAuthContext={photoAuthContext}
+      isLoading={!hasLoadedRecipes}
       onSave={addRecipe}
       recipes={recipes}
     />
+    </RecipeRoute>
   }
 />
 
 <Route
   path="/recipes/:recipeId/edit"
   element={
+    <RecipeRoute>
     <NewRecipe
+      key={`recipe-edit:${recipeSessionGeneration}`}
+      photoAuthContext={photoAuthContext}
+      isLoading={!hasLoadedRecipes}
       onSave={addRecipe}
       recipes={recipes}
       onUpdate={updateRecipe}
     />
+    </RecipeRoute>
   }
 />
 
       <Route
   path="/recipes/:recipeId"
   element={
+    <RecipeRoute>
     <RecipeDetail
+    key={`recipe-detail:${recipeSessionGeneration}`}
+    photoAuthContext={photoAuthContext}
   recipes={recipes}
   isLoading={!hasLoadedRecipes}
   onUpdate={updateRecipe}
   onDetachVariant={detachRecipeVariant}
   onDelete={deleteRecipe}
 />
+    </RecipeRoute>
   }
 />
           </Routes>

@@ -11,8 +11,10 @@ import {
   FileText,
 } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./NewRecipe.css";
+import { useRecipePage } from "../lib/useRecipePage";
+import { supabase } from "../lib/supabase";
 import type {
   Ingredient,
   Recipe,
@@ -24,8 +26,8 @@ import { compressRecipePhoto } from "../lib/imageCompression";
 import {
   compensateRecipePhotoAfterFailedSave,
   createRecipePhotoUploadTarget,
-  removeRecipePhotos,
   uploadRecipePhoto,
+  type RecipePhotoAuthContext,
 } from "../lib/recipePhotosRepository";
 
 import { recipeImportDraftToFormValues } from "../lib/recipeImport";
@@ -35,6 +37,7 @@ import RecipeOriginalCaptionPanel from "../features/recipes/components/RecipeOri
 
 import type { RecipeImportDraft } from "../domain/RecipeImport";
 import { recipeCategories } from "../domain/recipeCategories";
+import { getRecipeSaveErrorMessage } from "../lib/recipeSaveErrors";
 
 
 function formatDateInputValue(date: Date): string {
@@ -52,24 +55,43 @@ function dateInputToPreparedAt(value: string): string {
 }
 
 type NewRecipeProps = {
+  isLoading: boolean;
   onSave: (recipe: Recipe) => Promise<void>;
   recipes?: Recipe[];
-  onUpdate?: (recipe: Recipe) => Promise<boolean>;
+  onUpdate?: (recipe: Recipe) => Promise<void>;
+  photoAuthContext: RecipePhotoAuthContext;
 };
 
-export default function NewRecipe({
+export default function NewRecipe(props: NewRecipeProps) {
+  const { recipeId } = useParams();
+  if (recipeId && props.isLoading) return <p>Caricamento...</p>;
+  if (recipeId && !props.recipes?.some(recipe => recipe.id === recipeId)) {
+    return <p>Ricetta non trovata.</p>;
+  }
+  return <RecipeForm {...props} />;
+}
+
+function RecipeForm({
   onSave,
   recipes = [],
   onUpdate,
+  photoAuthContext,
 }: NewRecipeProps) {
 
 const navigate = useNavigate();
 const location = useLocation();
-const importDraft = (
-  location.state as {
-    importDraft?: RecipeImportDraft;
-  } | null
-)?.importDraft;
+const page = useRecipePage(photoAuthContext);
+const navigationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+useEffect(() => () => clearTimeout(navigationTimer.current), [page]);
+
+const state = location.state as {
+  importDraft?: RecipeImportDraft;
+  recipeSession?: RecipePhotoAuthContext;
+} | null;
+const importDraft = state?.recipeSession?.userId === photoAuthContext.userId &&
+  state.recipeSession.generation === photoAuthContext.generation
+  ? state.importDraft
+  : undefined;
 
 const importedValues = importDraft
   ? recipeImportDraftToFormValues(importDraft)
@@ -82,8 +104,9 @@ const baseRecipe = routeRecipeId
   : undefined;
 
 const isEditing = Boolean(
-  routeRecipeId && window.location.pathname.endsWith("/edit"),
+  routeRecipeId && location.pathname.endsWith("/edit"),
 );
+const [editBase] = useState(() => baseRecipe);
 
 const isCreatingVariant = Boolean(
   baseRecipe && !isEditing,
@@ -139,7 +162,7 @@ const suggestedTags = existingTags
   baseRecipe && baseRecipe.ingredients.length > 0
     ? baseRecipe.ingredients.map((ingredient) => ({
         ...ingredient,
-        id: `${Date.now()}-${Math.random()
+        id: isEditing ? ingredient.id : `${Date.now()}-${Math.random()
           .toString(36)
           .slice(2)}`,
       }))
@@ -157,7 +180,7 @@ const [steps, setSteps] = useState<RecipeStep[]>(
   baseRecipe && baseRecipe.steps.length > 0
     ? baseRecipe.steps.map((step) => ({
         ...step,
-        id: `${Date.now()}-${Math.random()
+        id: isEditing ? step.id : `${Date.now()}-${Math.random()
           .toString(36)
           .slice(2)}`,
       }))
@@ -421,6 +444,18 @@ function removeTag(tagToRemove: string) {
   const normalizedYieldUnit = yieldUnit.trim();
   const recipeId = newRecipeId;
 
+if (isEditing && (!baseRecipe || !onUpdate)) {
+  setSaveError(
+    "La ricetta da modificare non è più disponibile. Torna all'elenco delle ricette e riapri la modifica.",
+  );
+  return;
+}
+
+  if (editBase !== baseRecipe) {
+    setSaveError("La ricetta è cambiata. Riapri il modulo per usare la versione aggiornata.");
+    return;
+  }
+  if (!page.start()) return;
   if (isEditing && baseRecipe && onUpdate) {
     setIsSubmitting(true);
     let uploadedPhoto: Awaited<ReturnType<typeof uploadRecipePhoto>> | undefined;
@@ -438,9 +473,13 @@ function removeTag(tagToRemove: string) {
     try {
       if (photoFile) {
         const compressedPhoto = await compressRecipePhoto(photoFile);
-        photoUploadTarget = await createRecipePhotoUploadTarget(baseRecipe.id);
+        if (!page.isCurrent()) return;
+        photoUploadTarget = await createRecipePhotoUploadTarget(baseRecipe.id, photoAuthContext, supabase);
+        if (!page.isCurrent()) return;
         operation = "upload";
         uploadedPhoto = await uploadRecipePhoto({
+          context: photoAuthContext,
+          client: supabase,
           photo: photoUploadTarget,
           file: compressedPhoto,
         });
@@ -460,13 +499,11 @@ function removeTag(tagToRemove: string) {
         : retainedPhotos;
 
     const updatedRecipe: Recipe = {
-      id: baseRecipe.id,
+      ...baseRecipe,
       title: title.trim(),
-      parentRecipeId: baseRecipe.parentRecipeId,
       category,
       tags,
       notes: notes.trim() || undefined,
-      memory: baseRecipe.memory,
       servings: servings.trim() || undefined,
       yield: normalizedYieldQuantity
         ? {
@@ -505,31 +542,25 @@ function removeTag(tagToRemove: string) {
       preparations: baseRecipe.preparations ?? [],
     };
 
+      if (!page.isCurrent()) return;
       operation = "save";
-      const didSave = await onUpdate(updatedRecipe);
-
-      if (!didSave) {
-        throw new Error("Recipe update failed");
-      }
+      await onUpdate(updatedRecipe);
 
       if (shouldRemoveOldCover && !oldCoverIsPreparationPhoto && oldCoverPhoto) {
-        try {
-          await removeRecipePhotos([oldCoverPhoto.storagePath]);
-        } catch (cleanupError) {
-          console.error(
-            "Recipe aggiornata, ma cleanup della precedente cover fallito: possibile file orfano conservato.",
-            {
-              recipeId: baseRecipe.id,
-              storagePaths: [oldCoverPhoto.storagePath],
-              cleanupError,
-            },
-          );
-        }
-      }
+  console.info(
+    "Previous recipe cover retained in Storage for safe deferred cleanup.",
+    {
+      recipeId: baseRecipe.id,
+      storagePath: oldCoverPhoto.storagePath,
+    },
+  );
+}
 
+    if (!page.isCurrent()) return;
     setIsLeaving(true);
 
-    setTimeout(() => {
+    navigationTimer.current = setTimeout(() => {
+      if (!page.isCurrent()) return;
       navigate(`/recipes/${baseRecipe.id}`);
     }, 550);
 
@@ -537,7 +568,8 @@ function removeTag(tagToRemove: string) {
       if (uploadedPhoto && operation === "save") {
         await compensateRecipePhotoAfterFailedSave(
           baseRecipe.id,
-          uploadedPhoto,
+         uploadedPhoto,
+         error,
         );
       } else if (photoUploadTarget && operation === "upload") {
         console.error(
@@ -552,9 +584,10 @@ function removeTag(tagToRemove: string) {
           ? "Non è stato possibile leggere o elaborare la foto. Scegli un file JPEG, PNG o WebP valido e riprova."
           : operation === "upload"
             ? "Non è stato possibile caricare la foto. Controlla la connessione e riprova."
-            : "Non è stato possibile salvare la ricetta. I dati del form sono ancora qui: riprova.",
+            : getRecipeSaveErrorMessage(error),
       );
     } finally {
+      page.finish();
       setIsSubmitting(false);
     }
 
@@ -571,9 +604,13 @@ function removeTag(tagToRemove: string) {
   try {
     if (photoFile) {
       const compressedPhoto = await compressRecipePhoto(photoFile);
-      photoUploadTarget = await createRecipePhotoUploadTarget(recipeId);
+      if (!page.isCurrent()) return;
+      photoUploadTarget = await createRecipePhotoUploadTarget(recipeId, photoAuthContext, supabase);
+      if (!page.isCurrent()) return;
       operation = "upload";
       uploadedPhoto = await uploadRecipePhoto({
+        context: photoAuthContext,
+        client: supabase,
         photo: photoUploadTarget,
         file: compressedPhoto,
       });
@@ -658,22 +695,30 @@ function removeTag(tagToRemove: string) {
     : undefined,
  };
 
+if (!page.isCurrent()) return;
 operation = "save";
 await onSave(newRecipe);
 
+if (!page.isCurrent()) return;
 setIsLeaving(true);
 
-setTimeout(() => {
+navigationTimer.current = setTimeout(() => {
+  if (!page.isCurrent()) return;
   navigate("/recipes", {
     state: {
       createdRecipeId: newRecipe.id,
+      recipeSession: photoAuthContext,
     },
   });
 }, 550);
 
   } catch (error) {
     if (uploadedPhoto && operation === "save") {
-      await compensateRecipePhotoAfterFailedSave(recipeId, uploadedPhoto);
+      await compensateRecipePhotoAfterFailedSave(
+  recipeId,
+  uploadedPhoto,
+  error,
+);
     } else if (photoUploadTarget && operation === "upload") {
       console.error(
         "Recipe photo upload outcome is uncertain; preserving the known path for later cleanup rather than deleting it.",
@@ -687,9 +732,10 @@ setTimeout(() => {
         ? "Non è stato possibile leggere o elaborare la foto. Scegli un file JPEG, PNG o WebP valido e riprova."
         : operation === "upload"
           ? "Non è stato possibile caricare la foto. Controlla la connessione e riprova."
-          : "Non è stato possibile salvare la ricetta. I dati del form sono ancora qui: riprova.",
+          : getRecipeSaveErrorMessage(error),
     );
   } finally {
+    page.finish();
     setIsSubmitting(false);
   }
 
@@ -705,6 +751,7 @@ setTimeout(() => {
       : ""
   }`}
 >
+      <fieldset disabled={isSubmitting || isLeaving}>
       <header className="new-recipe-page__header">
         <button
           type="button"
@@ -1625,6 +1672,7 @@ setTimeout(() => {
     />
   </>
 )}
+      </fieldset>
     </main>
   );
 }

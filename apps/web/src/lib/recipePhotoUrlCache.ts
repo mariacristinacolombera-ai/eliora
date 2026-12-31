@@ -1,3 +1,25 @@
+export type RecipeAuthContext = Readonly<{
+  userId: string;
+  generation: number;
+}>;
+
+export function assertRecipeContext(context: RecipeAuthContext): void {
+  if (!isRecipePhotoCacheContextCurrent(context.userId, context.generation)) {
+    throw new Error("Sessione cambiata.");
+  }
+}
+
+export async function verifyRecipeUser(
+  auth: { getUser(): Promise<{ data: { user: { id: string } | null }; error: unknown }> },
+  context: RecipeAuthContext,
+): Promise<void> {
+  assertRecipeContext(context);
+  const { data: { user }, error } = await auth.getUser();
+  if (error) throw error;
+  if (user?.id !== context.userId) throw new Error("Sessione cambiata.");
+  assertRecipeContext(context);
+}
+
 type CachedPhotoUrl = {
   url: string;
   expiresAt: number;

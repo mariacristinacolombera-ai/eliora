@@ -1,5 +1,9 @@
+import type { Recipe, RecipePreparation } from "../../../domain/Recipe";
+import type { createRecipePageScope } from "../../../lib/recipePage";
+import { updateRecipeMemory } from "../../../lib/recipePreparations";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getRecipeSaveErrorMessage } from "../../../lib/recipeSaveErrors";
 import "./RecipeHeroCard.css";
 
 type RecipeHeroCardProps = {
@@ -9,7 +13,10 @@ type RecipeHeroCardProps = {
   memory?: string;
 hasPreparationPhoto: boolean;
 preparationImageUrl?: string;
-  onRemember: (memory: string) => void;
+  recipe: Recipe;
+  preparation: RecipePreparation;
+  page: ReturnType<typeof createRecipePageScope>;
+  onRemember: (recipe: Recipe) => Promise<void>;
 };
 
 export default function RecipeHeroCard({
@@ -19,11 +26,17 @@ export default function RecipeHeroCard({
   memory,
 hasPreparationPhoto,
 preparationImageUrl,
+  recipe,
+  preparation,
+  page,
   onRemember,
 }: RecipeHeroCardProps) {
-  const [showRemember, setShowRemember] = useState(false);
+  const [draft, setDraft] = useState<{ recipe: Recipe; preparation: RecipePreparation }>();
+  const showRemember = Boolean(draft);
 const [newMemory, setNewMemory] = useState(memory ?? "");
-  const [failedImageUrl, setFailedImageUrl] = useState<string>();
+const [isSavingMemory, setIsSavingMemory] = useState(false);
+const [memorySaveError, setMemorySaveError] = useState("");
+const [failedImageUrl, setFailedImageUrl] = useState<string>();
   const displayedImageUrl =
     preparationImageUrl && preparationImageUrl !== failedImageUrl
       ? preparationImageUrl
@@ -35,6 +48,27 @@ const [newMemory, setNewMemory] = useState(memory ?? "");
   });
 
   const navigate = useNavigate();
+    async function handleRemember() {
+  const trimmedMemory = newMemory.trim();
+
+  if (!draft || !trimmedMemory || isSavingMemory || !page.start()) {
+    return;
+  }
+
+  setIsSavingMemory(true);
+  setMemorySaveError("");
+
+  try {
+    const updated = updateRecipeMemory(draft.recipe, recipe, draft.preparation, trimmedMemory);
+    await onRemember(updated);
+    if (page.isCurrent()) setDraft(undefined);
+  } catch (error) {
+    setMemorySaveError(getRecipeSaveErrorMessage(error));
+  } finally {
+    page.finish();
+    setIsSavingMemory(false);
+  }
+}
 
   return (
     <article
@@ -80,6 +114,7 @@ const [newMemory, setNewMemory] = useState(memory ?? "");
         <button
          className="recipe-hero__button eliora-button--primary"
           type="button"
+          disabled={isSavingMemory}
           onClick={() => navigate(`/recipes/${id}`)}
             >
            Apri
@@ -88,7 +123,14 @@ const [newMemory, setNewMemory] = useState(memory ?? "");
         <button
   className="recipe-hero__button eliora-button--secondary"
   type="button"
-  onClick={() => setShowRemember(true)}
+  disabled={isSavingMemory}
+onClick={() => {
+  if (!showRemember) {
+    setNewMemory(memory ?? "");
+    setMemorySaveError("");
+    setDraft({ recipe, preparation });
+  }
+}}
 >
   Ricorda
 </button>
@@ -98,17 +140,28 @@ const [newMemory, setNewMemory] = useState(memory ?? "");
     <textarea
       className="recipe-hero__remember-input"
       value={newMemory}
+      disabled={isSavingMemory}
       onChange={(event) =>
         setNewMemory(event.target.value)
       }
       placeholder="Un momento, una reazione, qualcosa che vuoi ritrovare..."
     />
 
+    {memorySaveError && (
+      <p role="alert">
+        {memorySaveError}
+      </p>
+    )}
+
     <div className="recipe-hero__remember-actions">
       <button
         type="button"
         className="eliora-button--secondary"
-        onClick={() => setShowRemember(false)}
+        disabled={isSavingMemory}
+        onClick={() => {
+          setMemorySaveError("");
+          setDraft(undefined);
+        }}
       >
         Annulla
       </button>
@@ -116,18 +169,10 @@ const [newMemory, setNewMemory] = useState(memory ?? "");
       <button
         type="button"
         className="eliora-button--primary"
-        onClick={() => {
-          const trimmedMemory = newMemory.trim();
-
-          if (!trimmedMemory) {
-            return;
-          }
-
-          onRemember(trimmedMemory);
-          setShowRemember(false);
-        }}
+        disabled={isSavingMemory || !newMemory.trim()}
+        onClick={handleRemember}
       >
-        Custodisci
+        {isSavingMemory ? "Salvataggio…" : "Custodisci"}
       </button>
     </div>
   </div>

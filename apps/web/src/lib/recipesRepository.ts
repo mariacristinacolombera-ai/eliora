@@ -2,13 +2,24 @@ import type { Recipe } from "../domain/Recipe";
 import type {
   NormalizeRecipeIssue,
 } from "../domain/normalizeRecipe";
-import { normalizeStoredRecipe } from "./normalizeStoredRecipe";
-import { supabase } from "./supabase";
+import {
+  confirmRecipeWrite,
+  prepareRecipeDelete,
+  prepareRecipeWrite,
+  readRecipeRow,
+  RecipeSaveError,
+} from "./recipePersistence";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  assertRecipeContext,
+  verifyRecipeUser,
+  type RecipeAuthContext,
+} from "./recipePhotoUrlCache";
 
-export type LoadRecipeFromSupabaseResult =
-  | { status: "found"; recipe: Recipe }
-  | { status: "not_found" }
-  | { status: "invalid"; issues: NormalizeRecipeIssue[] };
+export { RecipeSaveError } from "./recipePersistence";
+
+const recipeColumns = "id, data, created_at, updated_at, revision";
+
 
 function logNormalizationIssues(
   context: { recipeId?: string; rowIndex?: number },
@@ -26,71 +37,70 @@ function logNormalizationIssues(
 
 export async function saveRecipeToSupabase(
   recipe: Recipe,
+  context: RecipeAuthContext,
+  client: SupabaseClient,
 ): Promise<string> {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError) {
-    throw userError;
-  }
-
-  if (!user) {
-    throw new Error("User not authenticated");
-  }
-
-  const { createdAt: _createdAt, ...recipeData } = recipe;
-
-  const { data, error } = await supabase
-  .from("recipes")
-  .upsert({
-    id: recipe.id,
-    user_id: user.id,
-    data: recipeData,
+  await verifyRecipeUser(client.auth, context);
+  assertRecipeContext(context);
+  const prepared = prepareRecipeWrite(recipe, context.userId);
+  const { data: payload, match } = prepared;
+  const changes = {
+    data: payload,
     updated_at: new Date().toISOString(),
-  })
-  .select("created_at")
-  .single();
+  };
+  try {
+    const write = match
+      ? client.from("recipes").update(changes).match(match)
+      : client.from("recipes").insert({
+        ...changes,
+        id: recipe.id,
+        user_id: context.userId,
+      });
+    const { data, error } = await write.select(recipeColumns).maybeSingle();
 
-if (error) {
-  throw error;
+    assertRecipeContext(context);
+    if (!match && error?.code === "23505") {
+      throw new RecipeSaveError("recipe_write_conflict", "Recipe already exists.");
+    }
+    if (error) throw error;
+
+    return confirmRecipeWrite(recipe, context.userId, data, prepared);
+  } catch (error) {
+    if (error instanceof RecipeSaveError) throw error;
+    console.error("Recipe write could not be confirmed.", error);
+    throw new RecipeSaveError(
+      "recipe_write_unconfirmed",
+      "Unable to confirm the recipe write.",
+    );
+  }
 }
 
-return data.created_at;
+// During the initial load only new, already confirmed recipes can be published.
+export function mergeLoadedRecipes(current: Recipe[], loaded: Recipe[]): Recipe[] {
+  const added = new Set(current.map(recipe => recipe.id));
+  return [...current, ...loaded.filter(recipe => !added.has(recipe.id))];
 }
 
-export async function loadRecipesFromSupabase(): Promise<
-  Recipe[]
-> {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+export async function loadRecipesFromSupabase(
+  context: RecipeAuthContext,
+  client: SupabaseClient,
+): Promise<Recipe[]> {
+  await verifyRecipeUser(client.auth, context);
+  assertRecipeContext(context);
 
-  if (userError) {
-    throw userError;
-  }
-
-  if (!user) {
-    return [];
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from("recipes")
-    .select("id, data, created_at")
-    .eq("user_id", user.id)
+    .select(recipeColumns)
+    .eq("user_id", context.userId)
     .order("created_at", { ascending: false });
 
   if (error) {
     throw error;
   }
 
+  assertRecipeContext(context);
   return (data ?? []).flatMap((row, rowIndex) => {
-    const result = normalizeStoredRecipe(
-  row.data,
-  row.created_at,
-);
+    const result = readRecipeRow(row, context.userId);
 
     if (!result.ok) {
       console.error("Invalid Recipe JSON skipped during list load.", {
@@ -109,77 +119,43 @@ export async function loadRecipesFromSupabase(): Promise<
   });
 }
 
-export async function loadRecipeFromSupabase(
-  recipeId: string,
-): Promise<LoadRecipeFromSupabaseResult> {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError) {
-    throw userError;
-  }
-
-  if (!user) {
-    throw new Error("User not authenticated");
-  }
-
-  const { data, error } = await supabase
-    .from("recipes")
-    .select("data, created_at")
-    .eq("id", recipeId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  if (!data) {
-    return { status: "not_found" };
-  }
-
-  const result = normalizeStoredRecipe(
-  data.data,
-  data.created_at,
-);
-
-  if (!result.ok) {
-    console.error("Invalid Recipe JSON found during single Recipe load.", {
-      recipeId,
-      issues: result.issues,
-    });
-    return { status: "invalid", issues: result.issues };
-  }
-
-  logNormalizationIssues({ recipeId }, result.issues);
-  return { status: "found", recipe: result.recipe };
-}
-
 export async function deleteRecipeFromSupabase(
-  recipeId: string,
+  recipe: Recipe,
+  context: RecipeAuthContext,
+  client: SupabaseClient,
 ): Promise<void> {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+  await verifyRecipeUser(client.auth, context);
+  assertRecipeContext(context);
+  const match = prepareRecipeDelete(recipe, context.userId);
 
-  if (userError) {
-    throw userError;
-  }
+  try {
+    const { data, error } = await client
+      .from("recipes")
+      .delete()
+      .match(match)
+      .select("id")
+      .maybeSingle();
 
-  if (!user) {
-    throw new Error("User not authenticated");
-  }
-
-  const { error } = await supabase
-    .from("recipes")
-    .delete()
-    .eq("id", recipeId)
-    .eq("user_id", user.id);
-
-  if (error) {
-    throw error;
+    assertRecipeContext(context);
+    if (error) throw error;
+    if (data === null) {
+      throw new RecipeSaveError(
+        "recipe_write_conflict",
+        "Recipe changed or no longer exists.",
+      );
+    }
+    if (data?.id !== recipe.id) {
+      throw new RecipeSaveError(
+        "recipe_write_unconfirmed",
+        "Unable to confirm the recipe deletion.",
+      );
+    }
+  } catch (error) {
+    if (error instanceof RecipeSaveError) throw error;
+    console.error("Recipe deletion could not be confirmed.", error);
+    throw new RecipeSaveError(
+      "recipe_write_unconfirmed",
+      "Unable to confirm the recipe deletion.",
+    );
   }
 }

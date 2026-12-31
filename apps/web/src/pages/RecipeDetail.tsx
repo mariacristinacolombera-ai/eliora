@@ -3,7 +3,7 @@ import type {
   Recipe,
   RecipePreparation,
 } from "../domain/Recipe";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   parseQuantity,
   scaleIngredients,
@@ -22,13 +22,19 @@ import {
   createRecipePhotoUploadTarget,
   createRecipePhotoSignedUrls,
   uploadRecipePhoto,
+  type RecipePhotoAuthContext,
 } from "../lib/recipePhotosRepository";
 import { compressRecipePhoto } from "../lib/imageCompression";
 import {
   getLatestPreparation,
   getPreparationsByRecency,
+  updateRecipeMemory,
 } from "../lib/recipePreparations";
 import { getRecipeCategoryLabel } from "../domain/recipeCategories";
+import { requestRecipePhotos } from "../lib/recipePage";
+import { useRecipePage } from "../lib/useRecipePage";
+import { supabase } from "../lib/supabase";
+import { getRecipeDeleteErrorMessage, getRecipeSaveErrorMessage } from "../lib/recipeSaveErrors";
 
 function isSafeWebUrl(value: string): boolean {
   try {
@@ -41,10 +47,11 @@ function isSafeWebUrl(value: string): boolean {
 
 type RecipeDetailProps = {
   recipes: Recipe[];
-  onUpdate: (recipe: Recipe) => Promise<boolean>;
-  onDetachVariant: (recipe: Recipe) => Promise<boolean>;
-  onDelete: (recipe: Recipe) => Promise<boolean>;
+  onUpdate: (recipe: Recipe) => Promise<void>;
+  onDetachVariant: (recipe: Recipe) => Promise<void>;
+  onDelete: (recipe: Recipe) => Promise<void>;
   isLoading: boolean;
+  photoAuthContext: RecipePhotoAuthContext;
 };
 
 export default function RecipeDetail({
@@ -53,8 +60,10 @@ export default function RecipeDetail({
   onUpdate,
   onDetachVariant,
   onDelete,
+  photoAuthContext,
 }: RecipeDetailProps) {
   const navigate = useNavigate();
+  const page = useRecipePage(photoAuthContext);
   const { recipeId } = useParams();
   const [showMemoryPrompt, setShowMemoryPrompt] = useState(false);
   const [newMemory, setNewMemory] = useState("");
@@ -66,6 +75,9 @@ export default function RecipeDetail({
   useState("");
   const [deletingMemoryId, setDeletingMemoryId] =
   useState<string | null>(null);
+  const [memoryBase, setMemoryBase] = useState<Recipe>();
+  const [isSavingMemory, setIsSavingMemory] = useState(false);
+const [memorySaveError, setMemorySaveError] = useState("");
   const [newOutcome, setNewOutcome] = useState<
   "liked" | "neutral" | "disliked" | ""
   >("");
@@ -75,7 +87,8 @@ export default function RecipeDetail({
     useState(0);
   const [isSavingPreparation, setIsSavingPreparation] = useState(false);
   const [preparationSaveError, setPreparationSaveError] = useState<string>();
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteBase, setDeleteBase] = useState<{ recipe: Recipe; variants: Recipe[] }>();
+  const showDeleteConfirm = Boolean(deleteBase);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
   const [photoUrls, setPhotoUrls] = useState<{
@@ -105,55 +118,35 @@ const [
   );
 
   const currentRecipeId = recipe?.id;
-  const requestedPhotos = useMemo(() => {
-    if (!recipe) {
-      return [];
-    }
-
-    const requestedPhotoIds = new Set([
-      recipe.coverPhotoId,
-      ...(recipe.preparations ?? []).map((preparation) => preparation.photoId),
-    ]);
-
-    return (recipe.photos ?? []).filter((photo) =>
-      requestedPhotoIds.has(photo.id),
-    );
-  }, [recipe]);
+  const isBusy = isSavingMemory || isSavingPreparation || isDeleting;
+  const requestedPhotoIds = new Set([
+    recipe?.coverPhotoId,
+    ...(recipe?.preparations ?? []).map(preparation => preparation.photoId),
+  ]);
+  const photoKey = JSON.stringify((recipe?.photos ?? [])
+    .filter(photo => requestedPhotoIds.has(photo.id))
+    .map(({ id, storagePath }) => ({ id, storagePath })));
 
   useEffect(() => {
-    let isCurrent = true;
-
+    const requestedPhotos: { id: string; storagePath: string }[] = JSON.parse(photoKey);
     setPhotoUrls(null);
+    if (!currentRecipeId || requestedPhotos.length === 0) return;
 
-    if (!currentRecipeId || requestedPhotos.length === 0) {
-      return () => {
-        isCurrent = false;
-      };
-    }
-
-    const storagePaths = requestedPhotos.map((photo) => photo.storagePath);
-
-    createRecipePhotoSignedUrls(storagePaths)
-      .then((signedUrls) => {
+    const storagePaths = requestedPhotos.map(photo => photo.storagePath);
+    return requestRecipePhotos(
+      photoAuthContext,
+      () => createRecipePhotoSignedUrls(storagePaths, photoAuthContext, supabase),
+      signedUrls => {
         const byPhotoId = Object.fromEntries(
-          requestedPhotos.flatMap((photo) => {
+          requestedPhotos.flatMap(photo => {
             const url = signedUrls[photo.storagePath];
             return url ? [[photo.id, url]] : [];
           }),
         );
-
-        if (isCurrent) {
-          setPhotoUrls({ recipeId: currentRecipeId, byPhotoId });
-        }
-      })
-      .catch((error: unknown) => {
-        console.error("Failed to load recipe photos", error);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [currentRecipeId, requestedPhotos]);
+        setPhotoUrls({ recipeId: currentRecipeId, byPhotoId });
+      },
+    );
+  }, [currentRecipeId, photoKey, photoAuthContext]);
 
   useEffect(() => {
     if (!enlargedPreparationPhoto) {
@@ -378,10 +371,16 @@ function hasUniquePreparationId(preparationId: string) {
 }
 
 function startEditingMemory(preparation: RecipePreparation) {
-  if (!hasUniquePreparationId(preparation.id) || !preparation.memory) {
+  if (
+    isBusy ||
+    !hasUniquePreparationId(preparation.id) ||
+    !preparation.memory
+  ) {
     return;
   }
 
+  setMemorySaveError("");
+  setMemoryBase(currentRecipe);
   setEditingMemoryId(preparation.id);
   setEditingMemoryText(preparation.memory);
   setOpenMemoryMenuId(null);
@@ -391,68 +390,48 @@ function startEditingMemory(preparation: RecipePreparation) {
 function cancelEditingMemory() {
   setEditingMemoryId(null);
   setEditingMemoryText("");
+  setMemorySaveError("");
 }
 
-function saveEditedMemory(preparationId: string) {
-  const normalizedMemory = editingMemoryText.trim();
+async function saveMemory(preparationId: string, memory?: string) {
+  const preparation = memoryBase?.preparations.find(entry => entry.id === preparationId);
+  if (!memoryBase || !preparation || isBusy || !page.start()) return;
 
-  if (!normalizedMemory || !hasUniquePreparationId(preparationId)) {
-    return;
+  setIsSavingMemory(true);
+  setMemorySaveError("");
+  try {
+    await onUpdate(updateRecipeMemory(memoryBase, currentRecipe, preparation, memory));
+    if (!page.isCurrent()) return;
+    setDeletingMemoryId(null);
+    cancelEditingMemory();
+  } catch (error) {
+    setMemorySaveError(getRecipeSaveErrorMessage(error));
+  } finally {
+    page.finish();
+    setIsSavingMemory(false);
   }
-
-  onUpdate({
-    ...currentRecipe,
-    preparations: (currentRecipe.preparations ?? []).map((preparation) =>
-      preparation.id === preparationId
-        ? {
-            ...preparation,
-            memory: normalizedMemory,
-          }
-        : preparation,
-    ),
-  });
-
-  cancelEditingMemory();
 }
 
 function requestDeleteMemory(preparationId: string) {
-  if (!hasUniquePreparationId(preparationId)) {
+  if (
+    isBusy ||
+    !hasUniquePreparationId(preparationId)
+  ) {
     return;
   }
 
+  setMemoryBase(currentRecipe);
   setDeletingMemoryId(preparationId);
   setOpenMemoryMenuId(null);
   cancelEditingMemory();
 }
 
-function confirmDeleteMemory(preparationId: string) {
-  if (!hasUniquePreparationId(preparationId)) {
-    return;
-  }
-
-  onUpdate({
-    ...currentRecipe,
-    preparations: (currentRecipe.preparations ?? []).map((preparation) => {
-      if (preparation.id !== preparationId) {
-        return preparation;
-      }
-
-      const preparationWithoutMemory = { ...preparation };
-      delete preparationWithoutMemory.memory;
-
-      return preparationWithoutMemory;
-    }),
-  });
-
-  setDeletingMemoryId(null);
-}
-
 function renderMemoryActions(preparation: RecipePreparation) {
   if (
     !preparation.memory ||
+    showDeleteConfirm || editingMemoryId || deletingMemoryId ||
     !hasUniquePreparationId(preparation.id) ||
-    editingMemoryId === preparation.id ||
-    deletingMemoryId === preparation.id
+    showMemoryPrompt
   ) {
     return null;
   }
@@ -463,6 +442,7 @@ function renderMemoryActions(preparation: RecipePreparation) {
         type="button"
         className="recipe-detail__memory-menu-trigger"
         aria-label="Azioni ricordo"
+        disabled={isBusy}
         aria-expanded={openMemoryMenuId === preparation.id}
         onClick={() =>
           setOpenMemoryMenuId((currentId) =>
@@ -504,16 +484,22 @@ function renderEditableMemory(preparation: RecipePreparation) {
         <textarea
           className="recipe-detail__memory-prompt-input"
           value={editingMemoryText}
+          disabled={isBusy}
           onChange={(event) =>
             setEditingMemoryText(event.target.value)
           }
           autoFocus
         />
 
+        {memorySaveError && (
+          <p role="alert">{memorySaveError}</p>
+        )}
+
         <div className="recipe-detail__memory-prompt-actions">
           <button
             type="button"
             className="recipe-detail__memory-prompt-skip"
+            disabled={isBusy}
             onClick={cancelEditingMemory}
           >
             Annulla
@@ -522,10 +508,10 @@ function renderEditableMemory(preparation: RecipePreparation) {
           <button
             type="button"
             className="recipe-detail__memory-prompt-save"
-            disabled={!editingMemoryText.trim()}
-            onClick={() => saveEditedMemory(preparation.id)}
+            disabled={isBusy || !editingMemoryText.trim()}
+            onClick={() => saveMemory(preparation.id, editingMemoryText.trim())}
           >
-            Custodisci
+            {isSavingMemory ? "Salvataggio…" : "Custodisci"}
           </button>
         </div>
       </div>
@@ -538,11 +524,19 @@ function renderEditableMemory(preparation: RecipePreparation) {
         <p>Eliminare questo ricordo?</p>
         <p>La preparazione e la sua data resteranno nello storico.</p>
 
+        {memorySaveError && (
+          <p role="alert">{memorySaveError}</p>
+        )}
+
         <div className="recipe-detail__memory-prompt-actions">
           <button
             type="button"
             className="recipe-detail__memory-prompt-skip"
-            onClick={() => setDeletingMemoryId(null)}
+            disabled={isBusy}
+            onClick={() => {
+              setDeletingMemoryId(null);
+              setMemorySaveError("");
+            }}
           >
             Annulla
           </button>
@@ -550,9 +544,10 @@ function renderEditableMemory(preparation: RecipePreparation) {
           <button
             type="button"
             className="recipe-detail__memory-delete-button"
-            onClick={() => confirmDeleteMemory(preparation.id)}
+            disabled={isBusy}
+            onClick={() => saveMemory(preparation.id)}
           >
-            Elimina
+            {isSavingMemory ? "Eliminazione…" : "Elimina"}
           </button>
         </div>
       </div>
@@ -568,7 +563,7 @@ function renderEditableMemory(preparation: RecipePreparation) {
 }
 
 async function confirmDelete(recipeToDelete: Recipe) {
-  if (isDeleting) {
+  if (!deleteBase || isBusy || !page.start()) {
     return;
   }
 
@@ -576,45 +571,27 @@ async function confirmDelete(recipeToDelete: Recipe) {
   setDeleteError(undefined);
 
   try {
-    if (deleteVariantsToo) {
-      for (const variant of childVariants) {
-        const didDeleteVariant = await onDelete(variant);
-
-        if (!didDeleteVariant) {
-          setDeleteError(
-            "Alcune varianti sono state eliminate, ma non è stato possibile completare la cancellazione. La ricetta principale è ancora disponibile.",
-          );
-          return;
-        }
-      }
-    } else {
-      for (const variant of childVariants) {
-        const didDetachVariant = await onDetachVariant(variant);
-
-        if (!didDetachVariant) {
-          setDeleteError(
-            "Non è stato possibile scollegare tutte le varianti. La ricetta non è stata eliminata.",
-          );
-          return;
-        }
-      }
-    }
-
-    const didDeleteRecipe = await onDelete(recipeToDelete);
-
-    if (!didDeleteRecipe) {
-      setDeleteError(
-        childVariants.length === 0
-          ? "Non è stato possibile eliminare la ricetta."
-          : deleteVariantsToo
-          ? "Le varianti elaborate sono state eliminate, ma non è stato possibile eliminare la ricetta principale."
-          : "Le varianti sono state scollegate, ma non è stato possibile eliminare la ricetta principale.",
-      );
+    if (deleteBase.recipe !== recipeToDelete ||
+        deleteBase.variants.length !== childVariants.length ||
+        deleteBase.variants.some(variant => !childVariants.includes(variant))) {
+      setDeleteError("La ricetta o le varianti sono cambiate. Verifica e conferma di nuovo.");
       return;
     }
-
-    navigate("/recipes");
+    for (const variant of childVariants) {
+      if (!page.isCurrent()) return;
+      if (deleteVariantsToo) await onDelete(variant);
+      else await onDetachVariant(variant);
+    }
+    if (!page.isCurrent()) return;
+    await onDelete(recipeToDelete);
+    if (page.isCurrent()) navigate("/recipes");
+  } catch (error) {
+    const message = getRecipeDeleteErrorMessage(error);
+    setDeleteError(childVariants.length
+      ? message + " Verifica anche lo stato delle varianti."
+      : message);
   } finally {
+    page.finish();
     setIsDeleting(false);
   }
 }
@@ -623,7 +600,7 @@ async function confirmTried(
   recipeToUpdate: Recipe,
   includeMemory: boolean,
 ) {
-  if (isSavingPreparation) {
+  if (isBusy || !page.start()) {
     return;
   }
 
@@ -641,9 +618,17 @@ async function confirmTried(
       const compressedPhoto = await compressRecipePhoto(
         newPreparationPhotoFile,
       );
-      photoUploadTarget = await createRecipePhotoUploadTarget(recipeToUpdate.id);
+      if (!page.isCurrent()) return;
+      photoUploadTarget = await createRecipePhotoUploadTarget(
+        recipeToUpdate.id,
+        photoAuthContext,
+        supabase,
+      );
+      if (!page.isCurrent()) return;
       operation = "upload";
       uploadedPhoto = await uploadRecipePhoto({
+        context: photoAuthContext,
+        client: supabase,
         photo: photoUploadTarget,
         file: compressedPhoto,
       });
@@ -657,8 +642,9 @@ async function confirmTried(
       photoId: uploadedPhoto?.id,
     };
 
+    if (!page.isCurrent()) return;
     operation = "save";
-    const didSave = await onUpdate({
+    await onUpdate({
       ...recipeToUpdate,
       status: "tried",
       photos: uploadedPhoto
@@ -670,10 +656,7 @@ async function confirmTried(
       ],
     });
 
-    if (!didSave) {
-      throw new Error("Recipe update failed");
-    }
-
+    if (!page.isCurrent()) return;
     setShowMemoryPrompt(false);
     setNewMemory("");
     setNewOutcome("");
@@ -682,8 +665,9 @@ async function confirmTried(
   } catch (error) {
     if (uploadedPhoto && operation === "save") {
       await compensateRecipePhotoAfterFailedSave(
-        recipeToUpdate.id,
-        uploadedPhoto,
+         recipeToUpdate.id,
+          uploadedPhoto,
+          error,
       );
     } else if (photoUploadTarget && operation === "upload") {
       console.error(
@@ -698,9 +682,10 @@ async function confirmTried(
         ? "Non è stato possibile leggere o elaborare la foto. Scegli un file JPEG, PNG o WebP valido e riprova."
         : operation === "upload"
           ? "Non è stato possibile caricare la foto. Controlla la connessione e riprova."
-          : "Non è stato possibile salvare la preparazione. I dati del form sono ancora qui: riprova.",
+          : getRecipeSaveErrorMessage(error),
     );
   } finally {
+    page.finish();
     setIsSavingPreparation(false);
   }
 }
@@ -829,6 +814,7 @@ function resetScaling() {
         <button
   type="button"
   className="recipe-detail__mark-tried eliora-button--secondary"
+  disabled={isBusy || showDeleteConfirm || Boolean(editingMemoryId || deletingMemoryId)}
   onClick={markAsTried}
 >
   <Repeat2 size={16} strokeWidth={1.2} />
@@ -844,6 +830,7 @@ function resetScaling() {
   <button
     type="button"
     className="recipe-detail__edit eliora-button--ghost"
+    disabled={isBusy}
     onClick={() =>
       navigate(`/recipes/${recipe.id}/edit`)
     }
@@ -855,6 +842,7 @@ function resetScaling() {
   <button
     type="button"
     className="recipe-detail__create-variant eliora-button--ghost"
+    disabled={isBusy}
     onClick={() =>
       navigate(`/recipes/${recipe.id}/variant`)
     }
@@ -866,8 +854,11 @@ function resetScaling() {
   <button
     type="button"
     className="recipe-detail__delete eliora-button--icon"
-    onClick={() => setShowDeleteConfirm(true)}
-    disabled={isDeleting}
+    onClick={() => {
+      setDeleteError(undefined);
+      setDeleteBase({ recipe, variants: childVariants });
+    }}
+    disabled={isBusy || showMemoryPrompt || Boolean(editingMemoryId || deletingMemoryId)}
     aria-label="Elimina ricetta"
     title="Elimina ricetta"
   >
@@ -901,7 +892,7 @@ function resetScaling() {
     type="button"
     className="eliora-button--secondary"
     onClick={() => {
-      setShowDeleteConfirm(false);
+      setDeleteBase(undefined);
       setDeleteVariantsToo(false);
       setDeleteError(undefined);
     }}
@@ -1049,7 +1040,7 @@ function resetScaling() {
       <button
         type="button"
         className="recipe-detail__memory-prompt-skip"
-        disabled={isSavingPreparation}
+        disabled={isBusy}
         onClick={() => confirmTried(recipe, false)}
       >
         {isSavingPreparation ? "Salvataggio..." : "Non ora"}
@@ -1058,7 +1049,7 @@ function resetScaling() {
       <button
         type="button"
         className="recipe-detail__memory-prompt-save"
-        disabled={isSavingPreparation}
+        disabled={isBusy}
         onClick={() => confirmTried(recipe, true)}
       >
         {isSavingPreparation ? "Salvataggio..." : "Custodisci"}

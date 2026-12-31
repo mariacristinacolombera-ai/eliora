@@ -1,12 +1,11 @@
 import type { Recipe, RecipePhoto } from "../domain/Recipe";
-import { supabase } from "./supabase";
-import { loadRecipeFromSupabase } from "./recipesRepository";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   getCachedRecipePhotoUrl,
   cacheRecipePhotoUrl,
-  invalidateRecipePhotoUrls,
-  getRecipePhotoCacheGeneration,
-  isRecipePhotoCacheContextCurrent,
+  assertRecipeContext,
+  verifyRecipeUser,
+  type RecipeAuthContext,
 } from "./recipePhotoUrlCache";
 
 export const RECIPE_PHOTOS_BUCKET = "recipe-photos";
@@ -17,23 +16,6 @@ function assertPathSegment(value: string, label: string): void {
   if (!value || value.includes("/") || value.includes("\\")) {
     throw new Error(`Invalid ${label}`);
   }
-}
-
-async function getAuthenticatedUserId(): Promise<string> {
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error) {
-    throw error;
-  }
-
-  if (!user) {
-    throw new Error("User not authenticated");
-  }
-
-  return user.id;
 }
 
 function assertPathsBelongToUser(
@@ -91,26 +73,40 @@ export function buildRecipePhotoStoragePath(
   return `${userId}/${recipeId}/${photoId}.webp`;
 }
 
+export type RecipePhotoAuthContext = RecipeAuthContext;
+
 export async function createRecipePhotoUploadTarget(
   recipeId: string,
+  context: RecipePhotoAuthContext,
+  client: SupabaseClient,
 ): Promise<RecipePhoto> {
-  const userId = await getAuthenticatedUserId();
+  await verifyRecipeUser(client.auth, context);
+  assertRecipeContext(context);
+
   const photoId = createRecipePhotoId();
 
   return {
     id: photoId,
-    storagePath: buildRecipePhotoStoragePath(userId, recipeId, photoId),
+    storagePath: buildRecipePhotoStoragePath(
+      context.userId,
+      recipeId,
+      photoId,
+    ),
   };
 }
 
 type UploadRecipePhotoInput = {
   photo: RecipePhoto;
   file: Blob;
+  context: RecipePhotoAuthContext;
+  client: SupabaseClient;
 };
 
 export async function uploadRecipePhoto({
   photo,
   file,
+  context,
+  client,
 }: UploadRecipePhotoInput): Promise<RecipePhoto> {
   if (file.type !== "image/webp") {
     throw new Error("Recipe photos must be WebP images");
@@ -120,10 +116,11 @@ export async function uploadRecipePhoto({
     throw new Error("Recipe photo exceeds the 5 MiB size limit");
   }
 
-  const userId = await getAuthenticatedUserId();
-  assertPathsBelongToUser([photo.storagePath], userId);
+  await verifyRecipeUser(client.auth, context);
+  assertRecipeContext(context);
+  assertPathsBelongToUser([photo.storagePath], context.userId);
 
-  const { error } = await supabase.storage
+  const { error } = await client.storage
     .from(RECIPE_PHOTOS_BUCKET)
     .upload(photo.storagePath, file, {
       contentType: "image/webp",
@@ -134,102 +131,25 @@ export async function uploadRecipePhoto({
     throw error;
   }
 
+  await verifyRecipeUser(client.auth, context);
+  assertRecipeContext(context);
   return photo;
-}
-
-function recipeReferencesPhoto(recipe: unknown, photoId: string): boolean {
-  if (!recipe || typeof recipe !== "object") {
-    return false;
-  }
-
-  const candidate = recipe as {
-    coverPhotoId?: unknown;
-    photos?: Array<{ id?: unknown }>;
-    preparations?: Array<{ photoId?: unknown }>;
-  };
-
-  return (
-    candidate.coverPhotoId === photoId ||
-    (Array.isArray(candidate.photos) &&
-      candidate.photos.some((photo) => photo?.id === photoId)) ||
-    (Array.isArray(candidate.preparations) &&
-      candidate.preparations.some(
-        (preparation) => preparation?.photoId === photoId,
-      ))
-  );
 }
 
 export async function compensateRecipePhotoAfterFailedSave(
   recipeId: string,
   photo: RecipePhoto,
+  saveError: unknown,
 ): Promise<void> {
-  let remoteResult;
-
-  try {
-    remoteResult = await loadRecipeFromSupabase(recipeId);
-  } catch (error) {
-    console.error(
-      "Recipe photo cleanup left uncertain: unable to verify the remote Recipe; preserving the potentially referenced file.",
-      { recipeId, photoId: photo.id, storagePath: photo.storagePath, error },
-    );
-    return;
-  }
-
-  if (remoteResult.status === "invalid") {
-    console.error(
-      "Recipe photo cleanup left uncertain: the remote Recipe payload is invalid; preserving the potentially referenced file.",
-      {
-        recipeId,
-        photoId: photo.id,
-        storagePath: photo.storagePath,
-        issues: remoteResult.issues,
-      },
-    );
-    return;
-  }
-
-  if (
-    remoteResult.status === "found" &&
-    recipeReferencesPhoto(remoteResult.recipe, photo.id)
-  ) {
-    console.info(
-      "Recipe photo cleanup skipped: the remote Recipe already references the uploaded photo.",
-      { recipeId, photoId: photo.id, storagePath: photo.storagePath },
-    );
-    return;
-  }
-
-  try {
-    await removeRecipePhotos([photo.storagePath]);
-  } catch (error) {
-    console.error(
-      "Recipe photo cleanup left uncertain: the remote Recipe does not reference the photo, but Storage deletion failed.",
-      { recipeId, photoId: photo.id, storagePath: photo.storagePath, error },
-    );
-  }
-}
-
-export async function removeRecipePhotos(
-  storagePaths: string[],
-): Promise<void> {
-  const uniquePaths = [...new Set(storagePaths)];
-
-  if (uniquePaths.length === 0) {
-    return;
-  }
-
-  const userId = await getAuthenticatedUserId();
-  assertPathsBelongToUser(uniquePaths, userId);
-
-  const { error } = await supabase.storage
-    .from(RECIPE_PHOTOS_BUCKET)
-    .remove(uniquePaths);
-
-  if (error) {
-    throw error;
-  }
-
-  invalidateRecipePhotoUrls(userId, uniquePaths);
+  console.warn(
+    "Recipe photo retained in Storage for safe deferred cleanup.",
+    {
+      recipeId,
+      photoId: photo.id,
+      storagePath: photo.storagePath,
+      saveError,
+    },
+  );
 }
 
 export function getRecipePhotoStoragePaths(
@@ -254,6 +174,8 @@ export function getRecipePhotoStoragePaths(
 
 export async function createRecipePhotoSignedUrls(
   storagePaths: string[],
+  context: RecipePhotoAuthContext,
+  client: SupabaseClient,
   expiresIn = RECIPE_PHOTO_SIGNED_URL_TTL_SECONDS,
 ): Promise<Record<string, string>> {
   const uniquePaths = [...new Set(storagePaths)];
@@ -266,16 +188,11 @@ export async function createRecipePhotoSignedUrls(
     throw new Error("Signed URL expiry must be a positive integer");
   }
 
-  const generation = getRecipePhotoCacheGeneration();
+  await verifyRecipeUser(client.auth, context);
+  assertRecipeContext(context);
 
-const userId = await getAuthenticatedUserId();
-assertPathsBelongToUser(uniquePaths, userId);
-
-if (!isRecipePhotoCacheContextCurrent(userId, generation)) {
-  throw new Error(
-    "Authentication context changed while loading recipe photos",
-  );
-}
+  const { userId } = context;
+  assertPathsBelongToUser(uniquePaths, userId);
 
   const signedUrls: Record<string, string> = {};
   const missingPaths: string[] = [];
@@ -301,19 +218,12 @@ if (!isRecipePhotoCacheContextCurrent(userId, generation)) {
 
   const requestedAt = Date.now();
 
-  const { data, error } = await supabase.storage
-  .from(RECIPE_PHOTOS_BUCKET)
-  .createSignedUrls(missingPaths, expiresIn);
+  const { data, error } = await client.storage
+    .from(RECIPE_PHOTOS_BUCKET)
+    .createSignedUrls(missingPaths, expiresIn);
 
-if (!isRecipePhotoCacheContextCurrent(userId, generation)) {
-  throw new Error(
-    "Authentication context changed while loading recipe photos",
-  );
-}
-
-if (error) {
-  throw error;
-}
+  assertRecipeContext(context);
+  if (error) throw error;
 
   if (data.length !== missingPaths.length) {
     throw new Error(
@@ -326,8 +236,8 @@ if (error) {
   data.forEach((result, index) => {
     if (
       result.error ||
-      result.path === null ||
-      result.signedUrl === null
+      !result.path ||
+      !result.signedUrl
     ) {
       const storagePath =
         result.path ?? missingPaths[index] ?? "unknown";

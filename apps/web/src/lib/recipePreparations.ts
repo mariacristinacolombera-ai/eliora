@@ -1,4 +1,5 @@
-import type { RecipePreparation } from "../domain/Recipe";
+import { RecipeSaveError } from "./recipePersistence";
+import type { Recipe, RecipePreparation } from "../domain/Recipe";
 
 function preparationTimestamp(preparation: RecipePreparation): number {
   const timestamp = preparation.preparedAt
@@ -33,4 +34,22 @@ export function getLatestPreparation(
     Number.isFinite(new Date(latestPreparation.preparedAt).getTime())
     ? (latestPreparation as RecipePreparation & { preparedAt: string })
     : undefined;
+}
+
+export function updateRecipeMemory(
+  base: Recipe,
+  current: Recipe,
+  preparation: RecipePreparation,
+  memory: string | undefined,
+): Recipe {
+  const matches = current.preparations.filter(entry => entry.id === preparation.id);
+  if (base !== current || !preparation.id || matches.length !== 1 || matches[0] !== preparation) {
+    throw new RecipeSaveError("recipe_write_conflict", "The memory draft is stale.");
+  }
+  return {
+    ...current,
+    preparations: current.preparations.map(entry =>
+      entry === preparation ? { ...entry, memory } : entry
+    ),
+  };
 }

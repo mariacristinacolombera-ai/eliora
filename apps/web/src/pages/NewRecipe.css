@@ -16,7 +16,11 @@
     transform 450ms ease;
 }
 
-.new-recipe-page > * {
+.new-recipe-page > fieldset {
+  display: contents;
+}
+
+.new-recipe-page > fieldset > * {
   width: min(100%, var(--content-width));
   margin-inline: auto;
 }

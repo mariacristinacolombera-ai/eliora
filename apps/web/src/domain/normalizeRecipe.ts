@@ -9,6 +9,8 @@ import type {
   RecipeYield,
 } from "./Recipe";
 
+import { normalizeRecipeStorage } from "./normalizeRecipeStorage";
+
 export type NormalizeRecipeIssue = {
   path: string;
   code: string;
@@ -750,7 +752,8 @@ if (input.createdAt !== undefined && !createdAt) {
     status,
     source: normalizeSource(input.source, issues),
     notes: normalizeOptionalString(input, "notes", issues),
-    servings: normalizeOptionalString(input, "servings", issues),
+    storage: normalizeRecipeStorage(input.storage, id, issues),
+        servings: normalizeOptionalString(input, "servings", issues),
     yield: normalizeYield(input.yield, issues),
     timing: normalizeTiming(input.timing, issues),
     ingredients: normalizeIngredients(input.ingredients, id, issues),

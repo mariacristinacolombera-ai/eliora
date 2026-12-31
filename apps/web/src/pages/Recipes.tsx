@@ -3,13 +3,19 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
+import { useRecipePage } from "../lib/useRecipePage";
+import { recipePhotoRequestKey, requestRecipePhotos } from "../lib/recipePage";
+import { supabase } from "../lib/supabase";
 import RecipeHeroCard from "../features/recipes/components/RecipeHeroCard";
 import "./Recipes.css";
 import RecipeSearch from "../features/recipes/components/RecipeSearch";
 import RecipeCard from "../features/recipes/components/RecipeCard";
 import type { Recipe } from "../domain/Recipe";
 import { getLatestPreparation } from "../lib/recipePreparations";
-import { createRecipePhotoSignedUrls } from "../lib/recipePhotosRepository";
+import {
+  createRecipePhotoSignedUrls,
+  type RecipePhotoAuthContext,
+} from "../lib/recipePhotosRepository";
 import { importRecipeFromUrl } from "../lib/recipeImportRepository";
 import { searchRecipes } from "../lib/recipeSearch";
 import RecipeFiltersPanel from "../features/recipes/components/RecipeFiltersPanel";
@@ -27,18 +33,23 @@ import {
 
 type RecipesProps = {
   recipes: Recipe[];
-  onUpdate: (recipe: Recipe) => void;
+  onUpdate: (recipe: Recipe) => Promise<void>;
+  photoAuthContext: RecipePhotoAuthContext;
 };
 
 export default function Recipes({
   recipes,
   onUpdate,
+  photoAuthContext,
 }: RecipesProps) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const createdRecipeId =
-  location.state?.createdRecipeId ?? null;
+  const page = useRecipePage(photoAuthContext);
+  const createdRecipeId = location.state?.recipeSession?.userId === photoAuthContext.userId &&
+    location.state?.recipeSession?.generation === photoAuthContext.generation
+    ? location.state?.createdRecipeId ?? null
+    : null;
 
 const [recentlyCreatedId, setRecentlyCreatedId] =
   useState<string | null>(null);
@@ -73,14 +84,16 @@ async function handleImportRecipe() {
     return;
   }
 
+  if (!page.start()) return;
   setIsImporting(true);
   setImportError(undefined);
 
   try {
     const importDraft = await importRecipeFromUrl(url);
 
+    if (!page.isCurrent()) return;
     navigate("/recipes/new", {
-      state: { importDraft },
+      state: { importDraft, recipeSession: photoAuthContext },
     });
   } catch (error) {
     console.error("Failed to import recipe", error);
@@ -89,6 +102,7 @@ async function handleImportRecipe() {
       "Non sono riuscita a leggere questa ricetta. Controlla il link e riprova.",
     );
   } finally {
+    page.finish();
     setIsImporting(false);
   }
 }
@@ -145,17 +159,13 @@ const recipeCoverPhotos = useMemo(
   [recipes],
 );
 
-useEffect(() => {
-  let isCurrent = true;
+const photoKey = recipePhotoRequestKey([
+  ...recipeCoverPhotos.map(({ photo }) => photo.storagePath),
+  ...(latestPreparationPhoto ? [latestPreparationPhoto.storagePath] : []),
+]);
 
-  const storagePaths = [
-    ...new Set([
-      ...recipeCoverPhotos.map(({ photo }) => photo.storagePath),
-      ...(latestPreparationPhoto
-        ? [latestPreparationPhoto.storagePath]
-        : []),
-    ]),
-  ];
+useEffect(() => {
+  const storagePaths: string[] = JSON.parse(photoKey);
 
   setPhotoUrlsByPath((current) =>
     Object.fromEntries(
@@ -170,25 +180,16 @@ useEffect(() => {
     return;
   }
 
-  createRecipePhotoSignedUrls(storagePaths)
-    .then((signedUrls) => {
-      if (!isCurrent) {
-        return;
-      }
-
-      setPhotoUrlsByPath(signedUrls);
-    })
-    .catch((error: unknown) => {
-      console.error("Failed to load recipe photos", error);
-    });
-
-  return () => {
-    isCurrent = false;
-  };
-}, [latestPreparationPhoto, recipeCoverPhotos]);
+  return requestRecipePhotos(
+    photoAuthContext,
+    () => createRecipePhotoSignedUrls(storagePaths, photoAuthContext, supabase),
+    setPhotoUrlsByPath,
+  );
+}, [photoKey, photoAuthContext]);
 
   useEffect(() => {
   if (!createdRecipeId) {
+    setRecentlyCreatedId(null);
     return;
   }
 
@@ -217,6 +218,7 @@ const highlightTimer = setTimeout(() => {
 }, 4200);
 
 const cleanNavigationTimer = setTimeout(() => {
+  if (!page.isCurrent() || page.isBusy()) return;
   navigate(location.pathname, {
     replace: true,
     state: null,
@@ -232,7 +234,7 @@ const cleanNavigationTimer = setTimeout(() => {
     clearTimeout(highlightStartTimer);
     clearTimeout(highlightEndTimer);
   };
-}, []);
+}, [page, createdRecipeId, location.pathname, navigate]);
   
 
   return (
@@ -278,6 +280,9 @@ const cleanNavigationTimer = setTimeout(() => {
      {latestPreparedRecipe && latestPreparation && (
   <RecipeHeroCard
     id={latestPreparedRecipe.id}
+    recipe={latestPreparedRecipe}
+    preparation={latestPreparation}
+    page={page}
     title={latestPreparedRecipe.title}
     preparedAt={
       new Date(
@@ -293,24 +298,7 @@ const cleanNavigationTimer = setTimeout(() => {
     ? photoUrlsByPath[latestPreparationPhoto.storagePath]
     : undefined
 }
-    onRemember={(memory) => {
-      const updatedRecipe = {
-        ...latestPreparedRecipe,
-        preparations:
-          latestPreparedRecipe.preparations.map(
-            (preparation) =>
-              preparation.id ===
-              latestPreparation.id
-                ? {
-                    ...preparation,
-                    memory,
-                  }
-                : preparation,
-          ),
-      };
-
-      onUpdate(updatedRecipe);
-    }}
+    onRemember={onUpdate}
   />
 )}
 
@@ -426,6 +414,7 @@ const cleanNavigationTimer = setTimeout(() => {
   <button
     type="button"
     className="recipes-page__import-toggle"
+    disabled={isImporting}
     onClick={() => {
       setShowImportForm((current) => !current);
       setImportError(undefined);
