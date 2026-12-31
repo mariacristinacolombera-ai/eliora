@@ -1,7 +1,7 @@
 ﻿
 # Eliora — Roadmap di sviluppo
 
-Ultimo aggiornamento: 28 dicembre 2026
+Ultimo aggiornamento: 31 dicembre 2026
 
 ## Visione
 
@@ -26,8 +26,8 @@ prima, durante e dopo la preparazione di una ricetta.
 
 ## Avanzamento complessivo
 
-- Attività completate: 17/31
-- Avanzamento per numero di attività: 54,8%
+- Attività completate: 19/31
+- Avanzamento per numero di attività: 61,3%
 - Inizio pianificazione: 21 dicembre 2026
 - Obiettivo indicativo: 21 marzo 2027
 
@@ -38,9 +38,9 @@ completate, non il tempo di sviluppo.
 | --- | ---: | ---: |
 | A — Consolidamento e usabilità | 9/9 | 100% |
 | B — Consultazione del ricettario | 8/8 | 100% |
-| C — Conservazione e rigenerazione | 0/6 | 0% |
+| C — Conservazione e rigenerazione | 2/6 | 33,3% |
 | D — Preparazione guidata e notifiche | 0/8 | 0% |
-| Totale | 17/31 | 54,8% |
+| Totale | 19/31 | 61,3% |
 
 ---
 
@@ -178,14 +178,23 @@ Categorie:
 
 ## Fase C — Conservazione e rigenerazione
 
-Stato: 0/6 completate
+Stato: 2/6 completate
 
-- [ ] Definizione del modello dati.
-- [ ] Integrazione con persistenza e normalizzazione.
+- [x] Definizione del modello dati.
+- [x] Integrazione con persistenza e normalizzazione.
 - [ ] Inserimento delle modalità di congelamento.
 - [ ] Inserimento delle istruzioni di rigenerazione.
 - [ ] Visualizzazione nel dettaglio della ricetta.
 - [ ] Integrazione con i filtri del ricettario.
+
+### Modello e persistenza
+
+Il commit `ae50d0a` introduce il campo facoltativo `Recipe.storage`.
+Ogni voce descrive la conservazione a temperatura ambiente, in frigorifero
+o in freezer e può includere stato crudo o cotto, durata, note, scongelamento
+e più metodi di rigenerazione. Le ricette precedenti possono omettere il campo.
+La normalizzazione integra questi dati nella lettura e nel salvataggio
+del JSON della ricetta.
 
 ### Decisioni funzionali
 
@@ -245,8 +254,8 @@ Stato: 0/8 completate
 La pianificazione è indicativa e può essere aggiornata
 in base alla complessità effettiva delle funzionalità.
 
-Al 28 dicembre 2026, le fasi A e B risultano completate,
-con un avanzamento complessivo del 54,8%.
+Al 31 dicembre 2026, le fasi A e B sono complete e la fase C
+ha raggiunto 2/6 attività. L'avanzamento complessivo è del 61,3%.
 
 Lo sviluppo risulta in anticipo rispetto alla
 pianificazione originale, che prevedeva il completamento
@@ -352,7 +361,7 @@ Attività non incluse nel conteggio della roadmap.
   non viene duplicata nei dati persistenti.
 - La fonte originale rimane consultabile tramite
   il link associato alla ricetta, se ancora disponibile.
-  - Le etichette delle categorie sono indipendenti
+- Le etichette delle categorie sono indipendenti
   dagli identificativi persistenti.
 - La ridenominazione delle categorie non richiede
   modifiche alle ricette esistenti.
@@ -366,11 +375,59 @@ Attività non incluse nel conteggio della roadmap.
 - L'espansione dei campi testuali non modifica
   il contenuto delle informazioni memorizzate.
 
+### Protezione della persistenza delle ricette
+
+La migrazione `20261229000000_add_recipe_revision.sql` aggiunge
+`revision` a `public.recipes`. Il trigger assegna la revisione 1
+all'inserimento e la incrementa a ogni aggiornamento. Per modificare
+o eliminare una ricetta, l'applicazione verifica utente, identificativo,
+data di creazione e revisione letta. Se nessuna riga corrisponde,
+segnala un conflitto. Per confermare un salvataggio controlla anche
+la revisione e il contenuto restituiti da Supabase.
+
+### Limiti residui
+
+- **Eliminazione di ricette e varianti.** L'applicazione elimina o scollega
+  ogni variante con un'operazione distinta, poi elimina la ricetta madre.
+  La sequenza non è atomica. Un errore o un conflitto può lasciare alcune
+  varianti già eliminate o scollegate e la ricetta madre ancora presente.
+- **Granularità della protezione.** Il salvataggio conserva il JSON originale
+  dei campi di primo livello invariati. Un'anomalia in una singola voce
+  di `storage` può bloccare la modifica dell'intero campo, anche per altre
+  voci valide. La protezione di `photos`, `coverPhotoId` e `preparations`
+  opera congiuntamente. La revisione riguarda l'intera ricetta.
+- **Verifiche Supabase in ambiente reale.** La migrazione e i percorsi
+  collaudati in produzione sono confermati. I test delle operazioni
+  concorrenti simulano le risposte del client Supabase. Resta da dimostrare
+  in ambiente reale il comportamento di due scritture simultanee sulla
+  stessa revisione, di una modifica concorrente con un'eliminazione e
+  dell'isolamento tra account.
+
 ---
 
 ## Stato delle verifiche
 
-Ultimo aggiornamento: 28 dicembre 2026
+Ultimo aggiornamento: 31 dicembre 2026
+
+### Produzione e PWA — commit ae50d0a
+
+- Commit pubblicato su `origin/main` e deployment Vercel Production in stato `Ready`.
+- Migrazione Supabase `20261229000000_add_recipe_revision.sql` completata.
+- 255 test automatici e 89 verifiche desktop superati.
+- Build di produzione e lint superati.
+- 22/22 verifiche manuali della PWA su smartphone superate.
+
+Il collaudo PWA ha coperto avvio, autenticazione, consultazione,
+navigazione, creazione e modifica della ricetta, ricordi e preparazioni
+con foto. Ha confermato la persistenza dopo la riapertura, la sincronizzazione
+in entrambe le direzioni tra smartphone e desktop e l'eliminazione
+della ricetta di prova.
+
+Il collaudo conferma la sincronizzazione nei casi provati.
+Restano da verificare le scritture simultanee e gli esiti parziali
+durante l'eliminazione di una ricetta con varianti.
+
+### Storico delle verifiche al 28 dicembre 2026
 
 | Area | Test superati |
 | --- | ---: |
@@ -387,7 +444,7 @@ Ultimo aggiornamento: 28 dicembre 2026
 | Backend (ultima verifica precedente) | 28 |
 | Totale | 193 |
 
-### Verifiche automatiche
+#### Verifiche automatiche
 
 - Suite frontend: 165 test superati, 0 falliti.
 - Suite backend: 28 test superati nell'ultima verifica precedente.
@@ -399,7 +456,7 @@ Ultimo aggiornamento: 28 dicembre 2026
 - La correzione finale dell'etichetta nel pannello dei filtri
   è stata verificata funzionalmente e mediante build.
 
-### Verifiche funzionali
+#### Verifiche funzionali
 
 - Persistenza della data di creazione: verificata.
 - Ricerca, filtri e ordinamento: verificati.
@@ -451,7 +508,7 @@ Ultimo aggiornamento: 28 dicembre 2026
 - Collaudo mobile delle due rifiniture:
   14/14 verifiche superate.
 
-### Pubblicazione
+#### Pubblicazione
 
 - Ultimo deploy verificato: 28 dicembre 2026.
 - Compattazione schede e normalizzazione: commit f2f4add.
@@ -469,7 +526,7 @@ Ultimo aggiornamento: 28 dicembre 2026
 - Collaudo mobile delle rifiniture: 14/14 verifiche superate.
 - Nessuna migrazione o modifica alle policy Supabase necessaria.
 
-### Avvisi tecnici non bloccanti
+#### Avvisi tecnici non bloccanti
 
 - Bundle JavaScript principale: 557,83 kB dopo minificazione,
   158,03 kB con compressione gzip.
@@ -491,6 +548,14 @@ Ultimo aggiornamento: 28 dicembre 2026
 ---
 
 ## Diario di sviluppo
+
+### 31 dicembre 2026
+
+- Chiuso il blocco persistenza con il passo 305.9.7 dopo la pubblicazione
+  di `ae50d0a`, la migrazione Supabase e il collaudo in produzione.
+- Completate le prime due attività della fase C. Il consolidamento
+  documentale rientra nella chiusura del blocco e il backlog resta
+  fuori dal conteggio. Avanzamento complessivo di 19/31 attività (61,3%).
 
 ### 28 dicembre 2026
 
@@ -635,16 +700,15 @@ Ultimo aggiornamento: 28 dicembre 2026
 
 ## Prossima sessione
 
-Obiettivo: avvio della fase C — Conservazione e rigenerazione.
+Obiettivo: proseguire la fase C con l'inserimento delle modalità di congelamento.
 
 ### Attività prioritarie
 
 - Definire l'esperienza utente della conservazione.
-- Definire il modello dati delle informazioni di conservazione.
-- Analizzare l'integrazione con il modello Recipe esistente.
-- Progettare la normalizzazione dei nuovi dati facoltativi.
-- Definire le modalità di congelamento e rigenerazione.
-- Pianificare i test di compatibilità con le ricette esistenti.
+- Definire i campi del modulo per il congelamento da crudo e da cotto.
+- Collegare l'inserimento al modello `Recipe.storage` e alla normalizzazione esistente.
+- Definire l'inserimento delle istruzioni di rigenerazione.
+- Pianificare i test del modulo con ricette nuove e preesistenti.
 
 ### Principi da rispettare
 
