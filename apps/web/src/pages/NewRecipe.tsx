@@ -24,14 +24,15 @@ import type {
 } from "../domain/Recipe";
 import { compressRecipePhoto } from "../lib/imageCompression";
 import {
-  compensateRecipePhotoAfterFailedSave,
+  RecipePhotoUploadError,
   createRecipePhotoUploadTarget,
-  uploadRecipePhoto,
+  saveRecipeWithPhoto,
   type RecipePhotoAuthContext,
 } from "../lib/recipePhotosRepository";
 
 import { recipeImportDraftToFormValues } from "../lib/recipeImport";
 
+import { buildRecipeFormPayload } from "../lib/recipeFormPayload";
 import { validateRecipeForm } from "../lib/recipeFormValidation";
 import RecipeOriginalCaptionPanel from "../features/recipes/components/RecipeOriginalCaptionPanel";
 
@@ -46,12 +47,6 @@ function formatDateInputValue(date: Date): string {
   const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
-}
-
-function dateInputToPreparedAt(value: string): string {
-  const [year, month, day] = value.split("-").map(Number);
-
-  return new Date(year, month - 1, day, 12).toISOString();
 }
 
 type NewRecipeProps = {
@@ -425,164 +420,86 @@ function removeTag(tagToRemove: string) {
 }
 
   async function handleSave() {
-  if (isLeaving || isSubmitting) {
-    return;
-  }
+    if (isLeaving || isSubmitting) return;
 
-  setSaveError(undefined);
-  setValidationAttempted(true);
+    setSaveError(undefined);
+    setValidationAttempted(true);
+    if (validationErrors.length > 0) {
+      setValidationFocusRequest({ field: validationErrors[0].field });
+      return;
+    }
 
-  if (validationErrors.length > 0) {
-  setValidationFocusRequest({
-    field: validationErrors[0].field,
-  });
-
-  return;
-}
-
-  const normalizedYieldQuantity = yieldQuantity.trim();
-  const normalizedYieldUnit = yieldUnit.trim();
-  const recipeId = newRecipeId;
-
-if (isEditing && (!baseRecipe || !onUpdate)) {
-  setSaveError(
-    "La ricetta da modificare non è più disponibile. Torna all'elenco delle ricette e riapri la modifica.",
-  );
-  return;
-}
-
-  if (editBase !== baseRecipe) {
-    setSaveError("La ricetta è cambiata. Riapri il modulo per usare la versione aggiornata.");
-    return;
-  }
-  if (!page.start()) return;
-  if (isEditing && baseRecipe && onUpdate) {
-    setIsSubmitting(true);
-    let uploadedPhoto: Awaited<ReturnType<typeof uploadRecipePhoto>> | undefined;
-    let photoUploadTarget: Awaited<
-      ReturnType<typeof createRecipePhotoUploadTarget>
-    > | undefined;
-    let operation: "compression" | "upload" | "save" = "compression";
-    const oldCoverPhoto = baseRecipe.photos?.find(
-      (photo) => photo.id === baseRecipe.coverPhotoId,
-    );
-    const oldCoverIsPreparationPhoto = (baseRecipe.preparations ?? []).some(
-      (preparation) => preparation.photoId === baseRecipe.coverPhotoId,
-    );
-
-    try {
-      if (photoFile) {
-        const compressedPhoto = await compressRecipePhoto(photoFile);
-        if (!page.isCurrent()) return;
-        photoUploadTarget = await createRecipePhotoUploadTarget(baseRecipe.id, photoAuthContext, supabase);
-        if (!page.isCurrent()) return;
-        operation = "upload";
-        uploadedPhoto = await uploadRecipePhoto({
-          context: photoAuthContext,
-          client: supabase,
-          photo: photoUploadTarget,
-          file: compressedPhoto,
-        });
-      }
-
-      const shouldRemoveOldCover = Boolean(
-        oldCoverPhoto && (uploadedPhoto || removeExistingCover),
-      );
-      const retainedPhotos = (baseRecipe.photos ?? []).filter(
-        (photo) =>
-          !shouldRemoveOldCover ||
-          oldCoverIsPreparationPhoto ||
-          photo.id !== oldCoverPhoto?.id,
-      );
-      const updatedPhotos = uploadedPhoto
-        ? [...retainedPhotos, uploadedPhoto]
-        : retainedPhotos;
-
-    const updatedRecipe: Recipe = {
-      ...baseRecipe,
-      title: title.trim(),
-      category,
-      tags,
-      notes: notes.trim() || undefined,
-      servings: servings.trim() || undefined,
-      yield: normalizedYieldQuantity
-        ? {
-            quantity: normalizedYieldQuantity,
-            unit: normalizedYieldUnit || undefined,
-          }
-        : undefined,
-      timing: {
-        prepMinutes: prepMinutes ? Number(prepMinutes) : undefined,
-        cookMinutes: cookMinutes ? Number(cookMinutes) : undefined,
-        rest:
-          restOvernight || restValue
-            ? {
-                value: restOvernight ? undefined : Number(restValue),
-                unit: restOvernight ? undefined : restUnit,
-                overnight: restOvernight || undefined,
-              }
-            : undefined,
-      },
-      ingredients: ingredients.filter((ingredient) => ingredient.name.trim()),
-      steps: steps.filter((step) => step.text.trim()),
-      status,
-      source:
-        sourceName.trim() || sourceUrl.trim()
-          ? {
-              name: sourceName.trim() || undefined,
-              url: sourceUrl.trim() || undefined,
-            }
-          : undefined,
-      photos: updatedPhotos.length > 0 ? updatedPhotos : undefined,
-      coverPhotoId: uploadedPhoto
-        ? uploadedPhoto.id
-        : removeExistingCover
-          ? undefined
-          : baseRecipe.coverPhotoId,
-      preparations: baseRecipe.preparations ?? [],
-    };
-
-      if (!page.isCurrent()) return;
-      operation = "save";
-      await onUpdate(updatedRecipe);
-
-      if (shouldRemoveOldCover && !oldCoverIsPreparationPhoto && oldCoverPhoto) {
-  console.info(
-    "Previous recipe cover retained in Storage for safe deferred cleanup.",
-    {
-      recipeId: baseRecipe.id,
-      storagePath: oldCoverPhoto.storagePath,
-    },
-  );
-}
-
-    if (!page.isCurrent()) return;
-    setIsLeaving(true);
-
-    navigationTimer.current = setTimeout(() => {
-      if (!page.isCurrent()) return;
-      navigate(`/recipes/${baseRecipe.id}`);
-    }, 550);
-
-    } catch (error) {
-      if (uploadedPhoto && operation === "save") {
-        await compensateRecipePhotoAfterFailedSave(
-          baseRecipe.id,
-         uploadedPhoto,
-         error,
-        );
-      } else if (photoUploadTarget && operation === "upload") {
-        console.error(
-          "Recipe photo upload outcome is uncertain; preserving the known path for later cleanup rather than deleting it.",
-          photoUploadTarget,
-        );
-      }
-
-      console.error("Errore nella modifica della ricetta:", error);
+    if (isEditing && (!baseRecipe || !onUpdate)) {
       setSaveError(
-        operation === "compression"
+        "La ricetta da modificare non è più disponibile. Torna all'elenco delle ricette e riapri la modifica.",
+      );
+      return;
+    }
+    if (editBase !== baseRecipe) {
+      setSaveError("La ricetta è cambiata. Riapri il modulo per usare la versione aggiornata.");
+      return;
+    }
+    if (!page.start()) return;
+    setIsSubmitting(true);
+
+    const editing = isEditing ? baseRecipe : undefined;
+    const id = editing?.id ?? newRecipeId;
+    let processingPhoto = Boolean(photoFile);
+    try {
+      let upload;
+      if (photoFile) {
+        const file = await compressRecipePhoto(photoFile);
+        if (!page.isCurrent()) return;
+        const photo = await createRecipePhotoUploadTarget(id, photoAuthContext, supabase);
+        upload = { file, photo, context: photoAuthContext, client: supabase };
+      }
+      processingPhoto = false;
+      const recipe = buildRecipeFormPayload({
+        title, category, tags, notes, servings, yieldQuantity, yieldUnit,
+        prepMinutes, cookMinutes, restValue, restUnit, restOvernight,
+        ingredients, steps, status, sourceName, sourceUrl,
+        firstPreparationDate, firstPreparationOutcome, memory,
+      }, {
+        id, editing, parentRecipeId: baseRecipe?.id,
+        photo: upload?.photo, removeExistingCover,
+      });
+
+      await saveRecipeWithPhoto(recipe, upload, page.isCurrent, isEditing && onUpdate ? onUpdate : onSave);
+      if (editing?.coverPhotoId && (upload || removeExistingCover)) {
+        const oldCoverPhoto = editing.photos?.find(
+          photo => photo.id === editing.coverPhotoId,
+        );
+
+      if (oldCoverPhoto && !recipe.photos?.some(
+        photo => photo.id === oldCoverPhoto.id,
+      )) {
+        console.info(
+          "Previous recipe cover retained in Storage for safe deferred cleanup.",
+          {
+            recipeId: editing.id,
+            storagePath: oldCoverPhoto.storagePath,
+          },
+      );
+  }
+}
+if (!page.isCurrent()) return;
+      setIsLeaving(true);
+      navigationTimer.current = setTimeout(() => {
+        if (!page.isCurrent()) return;
+        if (editing) {
+          navigate(`/recipes/${id}`);
+        } else {
+          navigate("/recipes", {
+            state: { createdRecipeId: id, recipeSession: photoAuthContext },
+          });
+        }
+      }, 550);
+    } catch (error) {
+      console.error("Errore nel salvataggio della ricetta:", error);
+      setSaveError(
+        processingPhoto
           ? "Non è stato possibile leggere o elaborare la foto. Scegli un file JPEG, PNG o WebP valido e riprova."
-          : operation === "upload"
+          : error instanceof RecipePhotoUploadError
             ? "Non è stato possibile caricare la foto. Controlla la connessione e riprova."
             : getRecipeSaveErrorMessage(error),
       );
@@ -590,155 +507,6 @@ if (isEditing && (!baseRecipe || !onUpdate)) {
       page.finish();
       setIsSubmitting(false);
     }
-
-    return;
-  }
-
-  setIsSubmitting(true);
-  let uploadedPhoto: Awaited<ReturnType<typeof uploadRecipePhoto>> | undefined;
-  let photoUploadTarget: Awaited<
-    ReturnType<typeof createRecipePhotoUploadTarget>
-  > | undefined;
-  let operation: "compression" | "upload" | "save" = "compression";
-
-  try {
-    if (photoFile) {
-      const compressedPhoto = await compressRecipePhoto(photoFile);
-      if (!page.isCurrent()) return;
-      photoUploadTarget = await createRecipePhotoUploadTarget(recipeId, photoAuthContext, supabase);
-      if (!page.isCurrent()) return;
-      operation = "upload";
-      uploadedPhoto = await uploadRecipePhoto({
-        context: photoAuthContext,
-        client: supabase,
-        photo: photoUploadTarget,
-        file: compressedPhoto,
-      });
-    }
-
- const newRecipe: Recipe = {
-  id: recipeId,
-  title: title.trim(),
-  parentRecipeId: baseRecipe?.id,
-  category,
-  tags ,
-  notes: notes.trim() || undefined,
-
-  memory: undefined,
-
-  servings: servings.trim() || undefined,
-  yield: normalizedYieldQuantity
-    ? {
-        quantity: normalizedYieldQuantity,
-        unit: normalizedYieldUnit || undefined,
-      }
-    : undefined,
-
-  timing: {
-    prepMinutes: prepMinutes
-      ? Number(prepMinutes)
-      : undefined,
-
-    cookMinutes: cookMinutes
-      ? Number(cookMinutes)
-      : undefined,
-
-    rest:
-      restOvernight || restValue
-        ? {
-            value: restOvernight
-              ? undefined
-              : Number(restValue),
-
-            unit: restOvernight
-              ? undefined
-              : restUnit,
-
-            overnight: restOvernight || undefined,
-          }
-        : undefined,
-  },
-
-  ingredients: ingredients.filter(
-    (ingredient) => ingredient.name.trim(),
-  ),
-
-  steps: steps.filter(
-    (step) => step.text.trim(),
-  ),
-
-  status,
-  photos: uploadedPhoto ? [uploadedPhoto] : undefined,
-  coverPhotoId: uploadedPhoto?.id,
-
-  preparations:
-  status === "tried"
-    ? [
-        {
-          id: `${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2)}`,
-          preparedAt: dateInputToPreparedAt(firstPreparationDate),
-          outcome: firstPreparationOutcome || undefined,
-          memory: memory.trim() || undefined,
-          photoId: uploadedPhoto?.id,
-        },
-      ]
-    : [],
-
-  source:
-  sourceName.trim() || sourceUrl.trim()
-    ? {
-        name: sourceName.trim() || undefined,
-        url: sourceUrl.trim() || undefined,
-      }
-    : undefined,
- };
-
-if (!page.isCurrent()) return;
-operation = "save";
-await onSave(newRecipe);
-
-if (!page.isCurrent()) return;
-setIsLeaving(true);
-
-navigationTimer.current = setTimeout(() => {
-  if (!page.isCurrent()) return;
-  navigate("/recipes", {
-    state: {
-      createdRecipeId: newRecipe.id,
-      recipeSession: photoAuthContext,
-    },
-  });
-}, 550);
-
-  } catch (error) {
-    if (uploadedPhoto && operation === "save") {
-      await compensateRecipePhotoAfterFailedSave(
-  recipeId,
-  uploadedPhoto,
-  error,
-);
-    } else if (photoUploadTarget && operation === "upload") {
-      console.error(
-        "Recipe photo upload outcome is uncertain; preserving the known path for later cleanup rather than deleting it.",
-        photoUploadTarget,
-      );
-    }
-
-    console.error("Errore nella creazione della ricetta:", error);
-    setSaveError(
-      operation === "compression"
-        ? "Non è stato possibile leggere o elaborare la foto. Scegli un file JPEG, PNG o WebP valido e riprova."
-        : operation === "upload"
-          ? "Non è stato possibile caricare la foto. Controlla la connessione e riprova."
-          : getRecipeSaveErrorMessage(error),
-    );
-  } finally {
-    page.finish();
-    setIsSubmitting(false);
-  }
-
   }
 
   return (

@@ -1,5 +1,6 @@
 import type { Recipe, RecipePhoto } from "../domain/Recipe";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { prepareRecipeWrite } from "./recipePersistence";
 import {
   getCachedRecipePhotoUrl,
   cacheRecipePhotoUrl,
@@ -150,6 +151,63 @@ export async function compensateRecipePhotoAfterFailedSave(
       saveError,
     },
   );
+}
+
+export class RecipePhotoUploadError extends Error {}
+
+export async function saveRecipeWithPhoto(
+  recipe: Recipe,
+  upload: UploadRecipePhotoInput | undefined,
+  isCurrent: () => boolean,
+  save: (recipe: Recipe) => Promise<void>,
+): Promise<void> {
+  if (!isCurrent()) return;
+
+  if (upload) {
+    // Validate the complete candidate before Storage.
+    // The repository checks it again at write time.
+    prepareRecipeWrite(recipe, upload.context.userId);
+
+    try {
+      await uploadRecipePhoto(upload);
+    } catch (error) {
+      console.error(
+        "Recipe photo upload failed. Retaining the path for deferred cleanup.",
+        upload.photo,
+      );
+      throw new RecipePhotoUploadError(
+        "Recipe photo upload failed.",
+        { cause: error },
+      );
+    }
+  }
+
+  if (!isCurrent()) {
+    if (upload) {
+      console.warn(
+        "Recipe photo retained in Storage after interrupted save.",
+        {
+          recipeId: recipe.id,
+          photoId: upload.photo.id,
+          storagePath: upload.photo.storagePath,
+        },
+      );
+    }
+    return;
+  }
+
+  try {
+    await save(recipe);
+  } catch (error) {
+    if (upload) {
+      await compensateRecipePhotoAfterFailedSave(
+        recipe.id,
+        upload.photo,
+        error,
+      );
+    }
+    throw error;
+  }
 }
 
 export function getRecipePhotoStoragePaths(

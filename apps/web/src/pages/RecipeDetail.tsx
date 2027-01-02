@@ -18,10 +18,10 @@ import {
   X,
 } from "lucide-react";
 import {
-  compensateRecipePhotoAfterFailedSave,
+  RecipePhotoUploadError,
   createRecipePhotoUploadTarget,
   createRecipePhotoSignedUrls,
-  uploadRecipePhoto,
+  saveRecipeWithPhoto,
   type RecipePhotoAuthContext,
 } from "../lib/recipePhotosRepository";
 import { compressRecipePhoto } from "../lib/imageCompression";
@@ -607,55 +607,33 @@ async function confirmTried(
   setIsSavingPreparation(true);
   setPreparationSaveError(undefined);
 
-  let uploadedPhoto: Awaited<ReturnType<typeof uploadRecipePhoto>> | undefined;
-  let photoUploadTarget: Awaited<
-    ReturnType<typeof createRecipePhotoUploadTarget>
-  > | undefined;
-  let operation: "compression" | "upload" | "save" = "compression";
-
+  let processingPhoto = Boolean(newPreparationPhotoFile);
   try {
+    let upload;
     if (newPreparationPhotoFile) {
-      const compressedPhoto = await compressRecipePhoto(
-        newPreparationPhotoFile,
-      );
+      const file = await compressRecipePhoto(newPreparationPhotoFile);
       if (!page.isCurrent()) return;
-      photoUploadTarget = await createRecipePhotoUploadTarget(
-        recipeToUpdate.id,
-        photoAuthContext,
-        supabase,
-      );
-      if (!page.isCurrent()) return;
-      operation = "upload";
-      uploadedPhoto = await uploadRecipePhoto({
-        context: photoAuthContext,
-        client: supabase,
-        photo: photoUploadTarget,
-        file: compressedPhoto,
-      });
+      const photo = await createRecipePhotoUploadTarget(recipeToUpdate.id, photoAuthContext, supabase);
+      upload = { file, photo, context: photoAuthContext, client: supabase };
     }
-
+    processingPhoto = false;
     const preparation: RecipePreparation = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       preparedAt: new Date().toISOString(),
       outcome: newOutcome || undefined,
       memory: includeMemory ? newMemory.trim() || undefined : undefined,
-      photoId: uploadedPhoto?.id,
+      photoId: upload?.photo.id,
     };
 
-    if (!page.isCurrent()) return;
-    operation = "save";
-    await onUpdate({
+    const candidate: Recipe = {
       ...recipeToUpdate,
       status: "tried",
-      photos: uploadedPhoto
-        ? [...(recipeToUpdate.photos ?? []), uploadedPhoto]
+      photos: upload
+        ? [...(recipeToUpdate.photos ?? []), upload.photo]
         : recipeToUpdate.photos,
-      preparations: [
-        ...(recipeToUpdate.preparations ?? []),
-        preparation,
-      ],
-    });
-
+      preparations: [...(recipeToUpdate.preparations ?? []), preparation],
+    };
+    await saveRecipeWithPhoto(candidate, upload, page.isCurrent, onUpdate);
     if (!page.isCurrent()) return;
     setShowMemoryPrompt(false);
     setNewMemory("");
@@ -663,24 +641,11 @@ async function confirmTried(
     setNewPreparationPhotoFile(undefined);
     setNewPreparationPhotoInputKey((currentKey) => currentKey + 1);
   } catch (error) {
-    if (uploadedPhoto && operation === "save") {
-      await compensateRecipePhotoAfterFailedSave(
-         recipeToUpdate.id,
-          uploadedPhoto,
-          error,
-      );
-    } else if (photoUploadTarget && operation === "upload") {
-      console.error(
-        "Recipe photo upload outcome is uncertain; preserving the known path for later cleanup rather than deleting it.",
-        photoUploadTarget,
-      );
-    }
-
     console.error("Errore nel salvataggio della preparazione:", error);
     setPreparationSaveError(
-      operation === "compression"
+      processingPhoto
         ? "Non è stato possibile leggere o elaborare la foto. Scegli un file JPEG, PNG o WebP valido e riprova."
-        : operation === "upload"
+        : error instanceof RecipePhotoUploadError
           ? "Non è stato possibile caricare la foto. Controlla la connessione e riprova."
           : getRecipeSaveErrorMessage(error),
     );
