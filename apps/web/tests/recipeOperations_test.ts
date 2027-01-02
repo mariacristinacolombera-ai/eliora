@@ -5,6 +5,7 @@ import {
   assertThrows,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { Recipe } from "../src/domain/Recipe.ts";
+import { buildRecipeFormPayload } from "../src/lib/recipeFormPayload.ts";
 import {
   getCachedRecipePhotoUrl,
   getRecipePhotoCacheGeneration,
@@ -13,6 +14,7 @@ import {
 import {
   createRecipePhotoSignedUrls,
   createRecipePhotoUploadTarget,
+  saveRecipeWithPhoto,
   uploadRecipePhoto,
 } from "../src/lib/recipePhotosRepository.ts";
 import {
@@ -23,6 +25,7 @@ import {
 } from "../src/lib/recipesRepository.ts";
 import {
   prepareRecipeDelete,
+  prepareRecipeWrite,
   readRecipeRow,
   RecipeSaveError,
 } from "../src/lib/recipePersistence.ts";
@@ -91,6 +94,86 @@ function mockClient(
   } as unknown as Client;
   return { client, calls, matches, dispatched: dispatched.promise };
 }
+
+Deno.test("Candidato respinto prima dell’upload, senza insert o update", async () => {
+  const context = session();
+  const legacy = readRecipeRow({
+    ...row, data: { ...raw, ingredients: [{ id: "i", name: " sale ", quantity: "", unit: "" }] },
+  }, userId);
+  assert(legacy.ok);
+  for (const base of [raw, read(), legacy.recipe]) {
+    const candidate = { ...base, photos: [photo], coverPhotoId: photo.id };
+    const step = { id: "s", text: "Mescola" };
+    for (const invalid of [
+      { ...candidate, steps: [{ ...step, text: " Mescola " }] },
+      { ...candidate, steps: [step, step] },
+      { ...candidate, coverPhotoId: "missing" },
+      { ...candidate, preparations: [{ id: "p", photoId: "missing" }] },
+      ...(base === legacy.recipe ? [{ ...candidate, ingredients: [] }] : []),
+    ]) {
+      const { client, calls } = mockClient();
+      const before = JSON.stringify(invalid);
+      const error = await assertRejects(() => saveRecipeWithPhoto(
+        invalid, { photo, file, client, context }, () => true,
+        async recipe => { await saveRecipeToSupabase(recipe, context, client); },
+      ), RecipeSaveError);
+      assertEquals(error.code, "unsafe_recipe_write");
+      assertEquals(JSON.stringify(invalid), before);
+      assertEquals(calls, []);
+    }
+  }
+});
+
+const formValues = {
+  title: raw.title, category: raw.category, tags: [], status: "tried" as const,
+  notes: "Cuocere a fuoco lento", memory: "Prima prova", servings: "2",
+  sourceName: "", sourceUrl: "", yieldQuantity: "", yieldUnit: "",
+  prepMinutes: "0", cookMinutes: "", restValue: "", restUnit: "minutes" as const, restOvernight: false,
+  firstPreparationDate: "2026-12-25", firstPreparationOutcome: "liked" as const,
+  ingredients: [{ id: "i", name: " sale ", quantity: "", unit: "" }],
+  steps: [{ id: "s", text: "\n Mescola " }],
+};
+
+Deno.test("Creazione e modifica con foto confermano lo stesso candidato e avanzano la revisione", async () => {
+  const context = session();
+  for (const editing of [undefined, read()]) {
+    const candidate = buildRecipeFormPayload(formValues, { id: raw.id, editing, photo });
+    const { data } = prepareRecipeWrite(candidate, userId);
+    const revision = editing ? 2 : 1;
+    const { client, calls, matches } = mockClient({ data: { ...row, data, revision }, error: null });
+    await saveRecipeWithPhoto(
+      candidate, { photo, file, client, context }, () => true,
+      async recipe => { await saveRecipeToSupabase(recipe, context, client); },
+    );
+    assertEquals(calls, [
+      "auth", "recipe-photos", "upload", "auth", "auth", "recipes",
+      editing ? "update" : "insert", "id, data, created_at, updated_at, revision",
+    ]);
+    assertEquals(matches.length, editing ? 1 : 0);
+    assertEquals(prepareRecipeDelete(candidate, userId).revision, revision);
+    assertEquals(candidate.coverPhotoId, photo.id);
+    assertEquals(candidate.preparations[0].photoId, editing ? undefined : photo.id);
+  }
+});
+
+Deno.test("Foto conservata in caso di conferma incerta, senza avanzare la revisione", async () => {
+  const context = session();
+  const { client, calls } = mockClient();
+  const input = structuredClone(formValues);
+  const candidate = buildRecipeFormPayload(input, { id: raw.id, editing: read(), photo });
+  const error = await assertRejects(() => saveRecipeWithPhoto(
+    candidate, { photo, file, client, context }, () => true,
+    async recipe => { await saveRecipeToSupabase(recipe, context, client); },
+  ), RecipeSaveError);
+  assertEquals(error.code, "recipe_write_unconfirmed");
+  assertEquals(calls, [
+    "auth", "recipe-photos", "upload", "auth", "auth", "recipes", "update",
+    "id, data, created_at, updated_at, revision",
+  ]);
+  assertEquals(prepareRecipeDelete(candidate, userId).revision, 1);
+  assertEquals(candidate.photos, [photo]);
+  assertEquals(input, formValues);
+});
 
 Deno.test("DELETE condizionata alla versione e confermata solo dall’ID richiesto", async () => {
   const context = session();
